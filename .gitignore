@@ -1,0 +1,6 @@
+.claude/
+node_modules/
+data/
+packs/
+.DS_Store
+package*.json
