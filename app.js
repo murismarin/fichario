@@ -240,7 +240,7 @@ const altsOf = h => { const top = CARDS[h[0].i], a = h.slice(1).filter(x => x.s 
 const HELP = { card: 'Encaixe a carta na moldura', pack: 'Encaixe a frente do pacote na moldura' };
 async function scanner(mode = 'card') {
   const el = document.createElement('div'); el.className = 'cam'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Escanear carta');
-  el.innerHTML = `<video playsinline muted autoplay></video><div class="guide ${mode}"><svg viewBox="0 0 63 88" preserveAspectRatio="none" aria-hidden="true"><path vector-effect="non-scaling-stroke" d="M1 11V4q0-3 3-3h8M51 1h8q3 0 3 3v7M62 77v7q0 3-3 3h-8M12 87H4q-3 0-3-3v-7"/></svg></div>
+  el.innerHTML = `<video playsinline muted autoplay></video><div class="guide g-${mode}"><svg viewBox="0 0 63 88" preserveAspectRatio="none" aria-hidden="true"><path vector-effect="non-scaling-stroke" d="M1 11V4q0-3 3-3h8M51 1h8q3 0 3 3v7M62 77v7q0 3-3 3h-8M12 87H4q-3 0-3-3v-7"/></svg></div>
   <div class="bar2"><button class="round" data-act="camoff" aria-label="Fechar câmera">${ic('x')}</button><b id="cnt" hidden></b></div>
   <div class="low"><p id="say" role="status">Preparando a câmera…</p><div class="modes" role="group" aria-label="O que escanear">${[['card', 'Carta'], ['pack', 'Pacote fechado']].map(([k, n]) => `<button data-mode="${k}" aria-pressed="${k === mode}">${n}</button>`).join('')}</div><div><button class="btn soft" data-act="shot">Identificar agora</button><button class="btn soft" data-act="photo" aria-label="Usar uma foto">${ic('photo')}</button></div></div>`;
   document.body.append(el); cam = { el, mode, on: false, last: null, added: 0, t: Date.now() }; const me = cam;
@@ -317,7 +317,7 @@ function camOff() { cam?.st?.getTracks().forEach(t => t.stop()); cam?.el.remove(
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
   if (d.tab === 'scan') return scanner(d.scan || 'card');
-  if (d.mode) { cam.mode = d.mode; $('.guide', cam.el).className = 'guide ' + d.mode; $$('[data-mode]', cam.el).forEach(x => x.setAttribute('aria-pressed', x === b)); if (cam.v && !cam.busy) resume(); return; }
+  if (d.mode) { cam.mode = d.mode; $('.guide', cam.el).className = 'guide g-' + d.mode; $$('[data-mode]', cam.el).forEach(x => x.setAttribute('aria-pressed', x === b)); if (cam.v && !cam.busy) resume(); return; }
   if (d.packset) { const s = SETS.find(x => x.id === d.packset); if (cam) camOff(); if (sheet.open) sheet.close(); return go('pack', s); }
   if (d.tab) return go(d.tab);
   if (d.set) return go(tab, SETS.find(s => s.id === d.set));
@@ -350,4 +350,9 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && cam && !sh
 document.addEventListener('error', e => { if (e.target.tagName === 'IMG') { if (e.target.matches('.logo')) e.target.remove(); else e.target.style.visibility = 'hidden'; } }, true);
 
 try { await loadCatalog(); render(); } catch (e) { console.error(e); view.innerHTML = '<div class="empty" style="padding-top:30vh"><h2>O catálogo não carregou</h2><p>Confira a internet e abra o app de novo.</p></div>'; }
-if ('serviceWorker' in navigator && location.hostname !== 'localhost') navigator.serviceWorker.register('sw.js');
+if ('serviceWorker' in navigator && location.hostname !== 'localhost') {
+  // Versão nova publicada: recarrega sozinho, sem interromper um escaneamento.
+  const had = navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !cam && !sheet.open) location.reload(); });
+  navigator.serviceWorker.register('sw.js').catch(() => { });
+}
