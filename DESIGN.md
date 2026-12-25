@@ -5,7 +5,7 @@ O nome é o grito de quem abre um pacote e acha uma carta boa. O visual é um mu
 ## Módulo
 
 - Azulejo quadrado de duas cores chapadas com um "!" (haste afunilada, ponto redondo) em quatro giros. Função `az()` em `app/app.js`.
-- Cada coleção tem um par de cores e giros próprios (`duo`). As capas encostam umas nas outras na lista.
+- Cada coleção tem um par de cores e giros próprios (`duo`). Na lista, a capa é o logotipo sobre a cor da coleção (é o que ajuda a achar o pacote); sem logotipo, a sigla.
 - Raridade: de 1 a 6 "!" na ficha. O mural atrás da carta fica mais colorido a cada nível.
 - Movimento único: ao reconhecer uma carta, os "!" giram até o lugar.
 

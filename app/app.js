@@ -116,7 +116,9 @@ function render() {
 let byPhoto = false;
 function go(t, s = null) { byPhoto = false; scroll[tab + (open?.id || '')] = scrollY; tab = t; open = s; if (s) setTab = t === 'pack' ? 'stars' : 'album'; render(); scrollTo(0, s ? 0 : scroll[t] || 0); view.focus({ preventScroll: true }); }
 
-const cover = s => `<span class="cover">${az(s.id, 2, 2, duo(s))}</span>`;
+// Capa: logotipo sobre a cor da coleção; sem logotipo, a sigla impressa na carta; sem os dois, o azulejo.
+const cover = s => `<span class="cover ${field(s)}">${s.logo ? `<img class="art" data-set-id="${esc(s.id)}" src="${s.logo}" alt="" loading="lazy" decoding="async" crossorigin="anonymous">` : plain(s)}</span>`;
+const plain = s => s.ab ? `<span class="ab">${esc(s.ab)}</span>` : az(s.id, 3, 2, duo(s));
 const pocket = c => { const n = qty(c); return `<button class="pocket ${n ? '' : 'miss'}" data-card="${esc(c.id)}" aria-label="${esc(c.n)}, ${n ? plural(n, 'cópia', 'cópias') : 'falta'}">${pic(c)}${n ? (n > 1 ? `<span class="qty num">${n}</span>` : '') : `<span class="no num">${esc(c.l)}</span>`}</button>`; };
 const leaves = a => { let h = ''; for (let i = 0; i < a.length; i += 9) h += `<div class="leaf">${a.slice(i, i + 9).map(pocket).join('')}</div>`; return h; };
 const searchBox = (k, ph) => `<label class="search">${ic('find')}<input type="search" data-q="${k}" value="${esc(q[k])}" placeholder="${ph}" aria-label="${ph}" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search"></label>`;
@@ -376,7 +378,7 @@ document.addEventListener('click', e => {
 });
 let qt; document.addEventListener('input', e => { const k = e.target.dataset?.q; if (!k) return; q[k] = e.target.value; clearTimeout(qt); qt = setTimeout(() => k === 'album' ? albumBody() : packBody(), 160); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && cam && !sheet.open) camOff(); });
-document.addEventListener('error', e => { if (e.target.tagName === 'IMG') { if (e.target.matches('.logo')) e.target.remove(); else e.target.style.visibility = 'hidden'; } }, true);
+document.addEventListener('error', e => { if (e.target.tagName === 'IMG') { if (e.target.matches('.logo')) e.target.remove(); else if (e.target.matches('.art')) e.target.outerHTML = plain(SETS.find(s => s.id === e.target.dataset.setId)); else e.target.style.visibility = 'hidden'; } }, true);
 
 try { await loadCatalog(); render(); } catch (e) { console.error(e); view.innerHTML = '<div class="empty" style="padding-top:30vh"><h2>O catálogo não carregou</h2><p>Confira a internet e abra o app de novo.</p></div>'; }
 if ('serviceWorker' in navigator && location.hostname !== 'localhost') {
