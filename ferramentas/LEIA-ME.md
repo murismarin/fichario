@@ -4,7 +4,7 @@ Rode na pasta do projeto, com Node instalado:
 2. `node ferramentas/meta.mjs` (coleções e raridades)
 3. `node ferramentas/img.mjs` (miniaturas, cerca de 2 min)
 4. `node ferramentas/pca.mjs 112 && cp data/model.bin app/` (reconhecimento)
-5. `node ferramentas/catalog.mjs`
+5. `node ferramentas/catalog.mjs` e, sempre em seguida, `node ferramentas/pokedex.mjs` (liga cada carta ao Pokémon; sem ele a Pokédex fica vazia). Apague a pasta `dex/` antes, para baixar os dados novos.
 6. Em `app/sw.js`, aumente `fichario-v1` para `v2`, senão o iPhone continua com a versão antiga.
 
 ## Embalagens (pasta `pacotes`)
