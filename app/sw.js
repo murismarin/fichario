@@ -1,4 +1,4 @@
-const V = 'fichario-v5', IMG = 'fichario-img';
+const V = 'fichario-v6', IMG = 'fichario-img';
 const SHELL = ['./', 'index.html', 'style.css', 'titulo.woff2', 'texto.woff2', 'app.js', 'match.js', 'energy.js', 'energy.bin', 'pack.js', 'packs.bin', 'packs.json', 'worker.js', 'catalog.json', 'model.bin', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('fichario-') && x !== V && x !== IMG).map(x => caches.delete(x)))).then(() => self.clients.claim())));
