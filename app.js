@@ -77,21 +77,46 @@ const base = p => p ? (p.normal || p.foil || p.reverse || 0) : 0;
 const brl = v => v ? 'R$\u00a0' + v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '';
 async function each(a, n, f) { let i = 0; await Promise.all(Array.from({ length: n }, async () => { while (i < a.length) await f(a[i++]); })); }
 
+// ---------- Azulejos ----------
+// Um só módulo, o "!" do nome, em quatro giros. Cada coleção tem par de cores e giros próprios.
+const C = { rosa: '#ff8cc6', manga: '#ffc02e', verde: '#2dbd76', ceu: '#5cbef5', tomate: '#e63c17', tinta: '#10322b', papel: '#fff' };
+const PAIR = ['rosa tomate', 'verde manga', 'ceu tinta', 'manga rosa', 'verde tinta', 'rosa manga', 'ceu papel', 'manga tomate', 'verde rosa', 'ceu manga', 'rosa tinta', 'manga verde'].map(x => x.split(' '));
+const MIX = [['tomate', 'manga'], ['rosa', 'tomate'], ['verde', 'manga'], ['ceu', 'tinta'], ['manga', 'tomate'], ['tinta', 'rosa'], ['verde', 'tinta'], ['ceu', 'papel']];
+// Na fileira do topo a tinta é da marca e dos botões: nenhum azulejo usa essa cor de fundo.
+const ROW = MIX.filter(p => p[0] !== 'tinta');
+const LV = { 0: [['#c9dcd2', '#b4cdc0']], 1: [['#c9dcd2', '#b4cdc0']], 2: [['verde', '#1fa362']], 3: [['ceu', 'papel']], 4: [['manga', 'tomate'], ['manga', 'papel']], 5: [['rosa', 'tomate'], ['rosa', 'manga'], ['tomate', 'rosa']], 6: MIX };
+const EX = '<path d="M5 0H19L16 13.500Q15.700 15 14.200 15H9.800Q8.300 15 8 13.500Z"/><circle cx="12" cy="19.700" r="3.300"/>';
+const rng = t => { let h = 2166136261; for (const c of String(t)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return () => { h = Math.imul(h ^ h >>> 15, 2246822507); h = Math.imul(h ^ h >>> 13, 3266489909); return ((h ^= h >>> 16) >>> 0) / 4294967296; }; };
+function az(seed, cols, rows, pairs, fit = 'xMidYMid slice') {
+  const r = rng(seed); let h = '', last;
+  for (let i = 0; i < cols * rows; i++) {
+    let p = pairs[r() * pairs.length | 0]; if (p === last && pairs.length > 2) p = pairs[(pairs.indexOf(p) + 1) % pairs.length]; last = p;
+    const [a, b] = p.map(k => C[k] || k), g = (r() * 4 | 0) * 90;
+    h += `<svg x="${i % cols * 24}" y="${(i / cols | 0) * 24}" width="24" height="24" viewBox="0 0 24 24"><path fill="${a}" shape-rendering="crispEdges" d="M0 0h24.300v24.300H0z"/><g fill="${b}" transform="rotate(${g} 12 12)" style="--g:${g}deg;--i:${i % cols + (i / cols | 0)}"><path fill="none" d="M0 0h24v24H0z"/>${EX}</g></svg>`;
+  }
+  return `<svg class="az" viewBox="0 0 ${cols * 24} ${rows * 24}" preserveAspectRatio="${fit}" aria-hidden="true">${h}</svg>`;
+}
+const duo = s => { const p = PAIR[(SETS.length - SETS.indexOf(s)) % PAIR.length]; return [p, p, [p[1], p[0]]]; };
+const field = s => 'f-' + duo(s)[0][0];
+const wall = (seed, pairs, l, r = '') => `<div class="wall">${l}${az(seed, 18, 1, pairs, 'xMinYMid slice')}${r}</div>`;
+const BRAND = '<span class="mark">Tirei!</span>';
+
 // ---------- Navegação ----------
 let tab = 'album', open = null, scroll = {}, q = { album: '', pack: '' }, sort = 'new', setTab = 'stars';
 const view = $('#view'), sheet = $('#sheet');
 function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), 2600); }
 function tabs() {
-  $('#tabs').innerHTML = [['album', 'Coleção'], ['scan', 'Escanear'], ['pack', 'Pacotes']].map(([k, n]) => `<button data-tab="${k}" class="${k === 'scan' ? 'scan' : ''}" ${k === tab ? 'aria-current="page"' : ''}>${ic(k)}${n}</button>`).join('');
+  $('#tabs').innerHTML = [['album', 'Coleção'], ['scan', 'Escanear'], ['pack', 'Pacotes']].map(([k, n]) => `<button data-tab="${k}" class="${k === 'scan' ? 'scan' : k === 'pack' ? 'f-verde' : 'f-rosa'}" ${k === tab ? 'aria-current="page"' : ''}>${ic(k)}${n}</button>`).join('');
 }
 function render() {
+  view.className = open ? field(open) : tab === 'pack' ? 'f-verde' : 'f-rosa';
   tabs();
   if (open) setView(open); else tab === 'pack' ? packs() : album();
 }
 let byPhoto = false;
 function go(t, s = null) { byPhoto = false; scroll[tab + (open?.id || '')] = scrollY; tab = t; open = s; if (s) setTab = t === 'pack' ? 'stars' : 'album'; render(); scrollTo(0, s ? 0 : scroll[t] || 0); view.focus({ preventScroll: true }); }
 
-const logo = s => s.logo ? `<img class="art" src="${s.logo}" alt="" loading="lazy" crossorigin="anonymous">` : `<span class="fall">${esc(s.ab || s.id.toUpperCase())}</span>`;
+const cover = s => `<span class="cover">${az(s.id, 2, 2, duo(s))}</span>`;
 const pocket = c => { const n = qty(c); return `<button class="pocket ${n ? '' : 'miss'}" data-card="${esc(c.id)}" aria-label="${esc(c.n)}, ${n ? plural(n, 'cópia', 'cópias') : 'falta'}">${pic(c)}${n ? (n > 1 ? `<span class="qty num">${n}</span>` : '') : `<span class="no num">${esc(c.l)}</span>`}</button>`; };
 const leaves = a => { let h = ''; for (let i = 0; i < a.length; i += 9) h += `<div class="leaf">${a.slice(i, i + 9).map(pocket).join('')}</div>`; return h; };
 const searchBox = (k, ph) => `<label class="search">${ic('find')}<input type="search" data-q="${k}" value="${esc(q[k])}" placeholder="${ph}" aria-label="${ph}" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search"></label>`;
@@ -100,7 +125,7 @@ const isIOS = /iPhone|iPad/.test(navigator.userAgent);
 
 function album() {
   const m = mine(), tot = m.reduce((a, c) => a + qty(c), 0);
-  view.innerHTML = `<header class="top"><div class="row"><div><h1>Minha coleção</h1><p>${tot ? `${plural(tot, 'carta', 'cartas')}, ${plural(m.length, 'diferente', 'diferentes')}<span id="worth"></span>` : 'Seu fichário está pronto para a primeira carta.'}</p></div><button class="round" data-act="settings" aria-label="Ajustes e cópia de segurança">${ic('gear')}</button></div>${searchBox('album', 'Buscar carta pelo nome')}</header><div class="body" id="out"></div>`;
+  view.innerHTML = `<header class="top">${wall('mural', ROW, BRAND, `<button data-act="settings" aria-label="Ajustes e cópia de segurança">${ic('gear')}</button>`)}<div class="hd"><h1>Minha coleção</h1><p>${tot ? `${plural(tot, 'carta', 'cartas')}, ${plural(m.length, 'diferente', 'diferentes')}<span id="worth"></span>` : 'Abra um pacote e mostre a primeira carta.'}</p>${searchBox('album', 'Buscar carta pelo nome')}</div></header><div class="body" id="out"></div>`;
   albumBody(); if (tot) worth(m);
 }
 function albumBody() {
@@ -113,12 +138,12 @@ function albumBody() {
   const inst = isIOS && !standalone ? `<div class="note"><b>Instale antes de guardar cartas</b>No Safari, toque em Compartilhar ${ic('share')} e depois em “Adicionar à Tela de Início”. A coleção do app instalado é separada da do Safari.</div>` : '';
   if (!m.length) {
     const fan = SETS.filter(s => s.pack && s.logo).slice(0, 3).map(s => [...s.cards].filter(c => c.g).sort((a, b) => b.t - a.t)[0]).filter(Boolean);
-    out.innerHTML = `${inst}<div class="empty"><div class="fan">${fan.map(c => pic(c)).join('')}</div><h2>Vamos começar?</h2><p>Aponte a câmera para uma carta. O app descobre qual é e diz se ela é rara.</p><button class="btn" data-tab="scan">${ic('scan')}Escanear primeira carta</button></div>`;
+    out.innerHTML = `${inst}<div class="empty"><div class="fan">${az('comeco', 8, 5, MIX)}${fan.map(c => pic(c)).join('')}</div><h2>Vamos começar?</h2><p>Aponte a câmera para uma carta. O app descobre qual é e diz se ela é rara.</p><button class="btn" data-tab="scan">${ic('scan')}Escanear primeira carta</button></div>`;
     return;
   }
   const by = new Map(); m.forEach(c => by.set(c.s, (by.get(c.s) || 0) + 1));
   const S = { new: (a, b) => own[b.id].at - own[a.id].at, rare: (a, b) => b.t - a.t || own[b.id].at - own[a.id].at, val: (a, b) => base(PR[b.id]) - base(PR[a.id]) };
-  out.innerHTML = `${inst}<h2 style="margin-top:4px">Álbuns</h2><div class="list">${[...by].sort((a, b) => b[1] - a[1]).map(([s, n]) => `<button class="item" data-set="${esc(s.id)}">${logo(s)}<span class="tx"><b>${esc(s.n)}</b><small class="num">${n} de ${s.cards.length}</small><span class="bar"><i style="width:${Math.max(2, n / s.cards.length * 100)}%"></i></span></span></button>`).join('')}</div>
+  out.innerHTML = `${inst}<h2 style="margin-top:0">Álbuns</h2><div class="list">${[...by].sort((a, b) => b[1] - a[1]).map(([s, n]) => `<button class="item" data-set="${esc(s.id)}">${cover(s)}<span class="tx"><b>${esc(s.n)}</b><small class="num">${n} de ${s.cards.length}</small><span class="bar"><i style="width:${Math.max(2, n / s.cards.length * 100)}%"></i></span></span></button>`).join('')}</div>
   <h2>Todas as cartas</h2><div class="chips" style="margin-bottom:12px">${[['new', 'Mais novas'], ['rare', 'Mais raras'], ['val', 'Maior valor']].map(([k, n]) => `<button data-sort="${k}" aria-pressed="${sort === k}">${n}</button>`).join('')}</div>${leaves(m.sort(S[sort]))}`;
 }
 async function worth(m) {
@@ -129,7 +154,7 @@ async function worth(m) {
 }
 
 function packs() {
-  view.innerHTML = `<header class="top"><h1>O que vem no pacote?</h1><p>Mostre o pacote fechado para a câmera ou procure pelo nome.</p><button class="btn soft wide" style="margin-top:14px" data-tab="scan" data-scan="pack">${ic('scan')}Escanear pacote</button>${searchBox('pack', 'Nome da coleção')}</header><div class="body" id="out"></div>`;
+  view.innerHTML = `<header class="top">${wall('pacotes', ROW, BRAND)}<div class="hd"><h1>O que vem no pacote?</h1><p>Mostre o pacote fechado para a câmera ou procure pelo nome.</p><button class="btn wide" style="margin-top:16px" data-tab="scan" data-scan="pack">${ic('scan')}Escanear pacote</button>${searchBox('pack', 'Nome da coleção')}</div></header><div class="body" id="out"></div>`;
   packBody();
 }
 function packBody() {
@@ -138,24 +163,24 @@ function packBody() {
   // Aceita palavras a mais e o nome em inglês.
   if (f) L = L.map(s => { const k = fold(`${s.n} ${s.en || ''} ${s.ab || ''}`), kw = k.split(' '); return [k.includes(f) ? 9 : ws.filter(w => kw.some(x => x.startsWith(w))).length / Math.max(1, Math.min(ws.length, 3)), s]; }).filter(x => x[0] >= .5).sort((a, b) => b[0] - a[0]).map(x => x[1]);
   let y = '';
-  $('#out').innerHTML = (L.length ? L.map(s => { const g = f ? '' : s.sn, h = g !== y ? `${y ? '</div>' : ''}${g ? `<h2>${esc(g)}</h2>` : ''}<div class="list">` : (y === '' && s === L[0] ? '<div class="list">' : ''); y = g; return `${h}<button class="item" data-set="${esc(s.id)}">${logo(s)}<span class="tx"><b>${esc(s.n)}</b><small>${plural(s.cards.length, 'carta', 'cartas')}, ${s.d.slice(0, 4)}</small></span></button>`; }).join('') + '</div>' : `<div class="empty"><h2>Não achei essa coleção</h2><p>Tente só uma palavra do nome. Se o pacote já estiver aberto, escaneie uma carta: o app descobre a coleção.</p><button class="btn" data-tab="scan">${ic('scan')}Escanear uma carta</button></div>`);
+  $('#out').innerHTML = (L.length ? L.map(s => { const g = f ? '' : s.sn, h = g !== y ? `${y ? '</div>' : ''}${g ? `<h2>${esc(g)}</h2>` : ''}<div class="list">` : (y === '' && s === L[0] ? '<div class="list">' : ''); y = g; return `${h}<button class="item" data-set="${esc(s.id)}">${cover(s)}<span class="tx"><b>${esc(s.n)}</b><small>${s.ab ? esc(s.ab) + ', ' : ''}${plural(s.cards.length, 'carta', 'cartas')}, ${s.d.slice(0, 4)}</small></span></button>`; }).join('') + '</div>' : `<div class="empty"><h2>Não achei essa coleção</h2><p>Tente só uma palavra do nome. Se o pacote já estiver aberto, escaneie uma carta: o app descobre a coleção.</p><button class="btn" data-tab="scan">${ic('scan')}Escanear uma carta</button></div>`);
 }
 
 function setView(s) {
   const got = s.cards.filter(qty).length;
-  view.innerHTML = `<header class="top"><div class="row"><button class="round" data-act="back" aria-label="Voltar">${ic('back')}</button>${s.logo ? `<img class="logo" src="${s.logo}" alt="" crossorigin="anonymous">` : ''}</div><h1 style="margin-top:14px">${esc(s.n)}</h1><p class="num">Você tem ${got} de ${plural(s.cards.length, 'carta', 'cartas')}</p></header>
-  <div class="body"><div class="seg"><button data-seg="stars" aria-pressed="${setTab === 'stars'}">Mais legais</button><button data-seg="album" aria-pressed="${setTab === 'album'}">Álbum</button></div>${byPhoto ? '<p class="hint" style="margin-top:0">Reconhecido pela foto. Não é este? <button class="link" data-tab="scan" data-scan="pack">Escanear de novo</button></p>' : ''}<div id="out"></div></div>`;
+  view.innerHTML = `<header class="top">${wall(s.id, duo(s), `<button data-act="back" aria-label="Voltar">${ic('back')}</button>`)}<div class="hd">${s.logo ? `<img class="logo" src="${s.logo}" alt="" crossorigin="anonymous">` : ''}<h1>${esc(s.n)}</h1><p class="num">Você tem ${got} de ${plural(s.cards.length, 'carta', 'cartas')}</p></div><div class="seg"><button data-seg="stars" aria-pressed="${setTab === 'stars'}">Mais legais</button><button data-seg="album" aria-pressed="${setTab === 'album'}">Álbum</button></div></header>
+  <div class="body">${byPhoto ? '<p class="hint" style="margin-top:0">Reconhecido pela foto. Não é este? <button class="link" data-tab="scan" data-scan="pack">Escanear de novo</button></p>' : ''}<div id="out"></div></div>`;
   setBody(s);
 }
 function setBody(s) {
-  const out = $('#out');
+  const out = $('#out'); view.classList.toggle('alb', setTab === 'album' && !byPhoto);
   if (setTab === 'album') { out.innerHTML = leaves(s.cards); return; }
   const top = [...s.cards].sort((a, b) => b.t - a.t).filter((c, i) => c.t >= 4 && i < 30), cnt = new Map();
   for (const c of s.cards) { const k = c.r; cnt.has(k) ? cnt.get(k).n++ : cnt.set(k, { n: 1, c }); }
   const strip = a => a.map(c => `<button data-card="${esc(c.id)}">${pic(c)}<b>${esc(c.n)}</b>${rar(c)}${PR[c.id] ? `<div class="num">${brl(base(PR[c.id]))}</div>` : ''}${qty(c) ? '<div class="got">Você já tem</div>' : ''}</button>`).join('');
   const vals = () => [...top].sort((a, b) => base(PR[b.id]) - base(PR[a.id])).slice(0, 12);
-  out.innerHTML = `${top.length ? `<h2 style="margin-top:4px">As mais desejadas</h2><div class="stars" id="stars">${strip(top.slice(0, 12))}</div>` : ''}
-  <h2>Quantas existem de cada tipo</h2><div class="list">${[...cnt.values()].sort((a, b) => b.c.t - a.c.t || a.n - b.n).map(({ n, c }) => `<div class="item" style="min-height:60px"><span class="tx">${rar(c)}<small>${TIER[c.t]}</small></span><span class="val num">${plural(n, 'carta', 'cartas')}</span></div>`).join('')}</div>
+  out.innerHTML = `${top.length ? `<h2 style="margin-top:0">As mais desejadas</h2><div class="stars" id="stars">${strip(top.slice(0, 12))}</div>` : ''}
+  <h2>Quantas existem de cada tipo</h2><div class="list">${[...cnt.values()].sort((a, b) => b.c.t - a.c.t || a.n - b.n).map(({ n, c }) => `<div class="item t${c.t}" style="min-height:0"><span class="count num" role="img" aria-label="${plural(n, 'carta', 'cartas')}">${n}</span><span class="tx">${rar(c)}<small>${TIER[c.t]}</small></span></div>`).join('')}</div>
   <p class="hint">Cada pacote é uma surpresa: a maioria das cartas é comum ou incomum, e quanto maior a raridade, mais pacotes costuma levar para aparecer. O preço é uma referência do mercado internacional convertida para reais.</p>`;
   each(top, 6, price).then(() => { const e = $('#stars'); if (e && open === s && setTab === 'stars' && top.some(c => PR[c.id]) && !e.scrollLeft) e.innerHTML = strip(vals()); });
 }
@@ -172,21 +197,21 @@ function paintCard(p = PR[cur.c.id], done = !!PR[cur.c.id]) {
   const vs = [...new Set([...has, ...Object.keys(o)])];
   if (!cur.v || !vs.includes(cur.v)) cur.v = Object.keys(o)[0] || vs[0];
   const n = o[cur.v] || 0, y = sheet.scrollTop, pr = p?.[cur.v] || 0;
-  const h = `<div class="sh"><button class="round close" data-act="close" aria-label="Fechar">${ic('x')}</button>
-  <div class="card ${cur.celebrate && c.t >= 5 ? 'shine' : ''}">${pic(c, 'high')}</div>
+  const h = `<div class="sh"><button class="close" data-act="close" aria-label="Fechar">${ic('x')}</button>
+  <div class="stage t${c.t} ${cur.celebrate ? 'turn' : ''}">${az(c.id, 8, 7, LV[c.t])}<div class="card">${pic(c, 'high')}</div></div>
   <h1>${esc(c.n)}</h1><p class="num" style="color:var(--ink2);margin:4px 0 12px">${esc(c.s.n)}, nº ${esc(code(c))}</p>
-  <div class="t${c.t}">${rar(c)}${c.t ? `<div class="level" role="img" aria-label="Raridade ${c.t} de 6">${[1, 2, 3, 4, 5, 6].map(i => `<i class="${i <= c.t ? 'on' : ''}"></i>`).join('')}</div>` : ''}</div>
-  <p><strong>${TIER[c.t]}.</strong> ${TIP[c.t]}</p>
+  <div class="t${c.t}">${rar(c)}<div class="level"><strong>${TIER[c.t]}</strong>${c.t ? `<span role="img" aria-label="Raridade ${c.t} de 6">${[1, 2, 3, 4, 5, 6].map(i => `<svg viewBox="4 0 16 24" preserveAspectRatio="none" class="${i <= c.t ? 'on' : ''}">${EX}</svg>`).join('')}</span>` : ''}</div></div>
+  <p>${TIP[c.t]}</p>
   ${alts.length ? `<h2>Não é essa? Compare o número</h2><div class="alts">${alts.map(a => `<button data-alt="${esc(a.id)}">${pic(a)}${esc(a.s.n)}<br><span class="num">${esc(code(a))}</span></button>`).join('')}</div>` : ''}
   <h2>Versão</h2><div class="chips">${vs.map(v => `<button data-var="${v}" aria-pressed="${v === cur.v}">${VAR[v]}</button>`).join('')}</div>
   ${vs.includes('reverse') ? '<p class="hint">Reversa: o brilho fica fora do desenho, no resto da carta.</p>' : ''}
-  <dl class="facts"><dt>Valor de referência</dt><dd class="num">${pr ? 'cerca de ' + brl(pr) : done ? 'sem preço agora' : 'buscando…'}</dd></dl>
+  <dl class="facts"><dt>Valor de referência</dt><dd class="num">${pr ? '<small>cerca de</small> ' + brl(pr) : done ? 'sem preço agora' : 'buscando…'}</dd></dl>
   ${n ? `<div class="step"><button data-step="-1" aria-label="Tirar uma">${ic('minus')}</button><output class="num" aria-label="Quantidade">${n}</output><button data-step="1" aria-label="Adicionar uma">${ic('plus')}</button><span>na sua coleção</span></div>` : ''}
   <div class="acts">${n ? '' : `<button class="btn wide" data-step="1">${ic('plus')}Guardar na coleção</button>`}${scan ? `<button class="btn wide ${n ? '' : 'soft'}" data-act="close">${ic('scan')}Escanear outra</button>` : ''}
   ${open === c.s ? '' : `<button class="btn wide soft" data-act="toset">${ic('pack')}O que mais vem nessa coleção</button>`}</div></div>`;
   // Mantém a imagem no lugar para não piscar quando o preço chega.
-  const old = $('.card', sheet), same = old?.dataset.id === c.id;
-  sheet.innerHTML = h; const nw = $('.card', sheet); nw.dataset.id = c.id; if (same) nw.replaceWith(old); sheet.scrollTop = y;
+  const old = $('.stage', sheet), same = old?.dataset.id === c.id;
+  sheet.innerHTML = h; const nw = $('.stage', sheet); nw.dataset.id = c.id; if (same) nw.replaceWith(old); sheet.scrollTop = y;
 }
 sheet.addEventListener('close', () => { const w = cur; cur = null; if (cam) resume(); else if (w) refresh(); });
 sheet.addEventListener('click', e => { if (e.target === sheet) sheet.close(); });
@@ -194,7 +219,7 @@ function refresh() { const y = scrollY; render(); scrollTo(0, y); }
 
 function settings() {
   cur = null;
-  sheet.innerHTML = `<div class="sh"><button class="round close" data-act="close" aria-label="Fechar">${ic('x')}</button><h1>Ajustes</h1>
+  sheet.innerHTML = `<div class="sh"><button class="close" data-act="close" aria-label="Fechar">${ic('x')}</button><h1>Ajustes</h1>
   <h2>Cópia de segurança</h2><p>A coleção fica só neste aparelho. Salve uma cópia de vez em quando em Arquivos ou no iCloud Drive.</p>
   <div class="acts"><button class="btn wide" data-act="export">${ic('share')}Salvar cópia</button><button class="btn wide soft" data-act="import">Restaurar uma cópia</button><button class="btn wide danger" data-act="wipe">Apagar toda a coleção</button></div>
   <h2>Sobre</h2><p>${plural(CARDS.length, 'carta', 'cartas')} no catálogo. As fotos da câmera são analisadas no aparelho e não são enviadas a ninguém. Dados, imagens e preços vêm do TCGdex; algumas imagens de energias e promocionais vêm do TCGplayer.</p>
@@ -202,7 +227,7 @@ function settings() {
   sheet.showModal();
 }
 async function exportar() {
-  const f = new File([JSON.stringify({ app: 'fichario', v: 1, own }, null, 1)], `fichario-${new Date().toISOString().slice(0, 10)}.json`, { type: 'application/json' });
+  const f = new File([JSON.stringify({ app: 'fichario', v: 1, own }, null, 1)], `tirei-${new Date().toISOString().slice(0, 10)}.json`, { type: 'application/json' });
   if (navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f] }); return; } catch (e) { if (e.name === 'AbortError') return; } }
   const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
@@ -213,7 +238,7 @@ async function restaurar(f) {
     const ok = {}; for (const [k, o] of Object.entries(d.own)) if (BY.has(k)) { const v = {}; for (const x of Object.keys(VAR)) { const n = Math.floor(o.v?.[x]); if (n > 0) v[x] = Math.min(n, 9999); } if (Object.keys(v).length) ok[k] = { v, at: +o.at || Date.now() }; }
     if (mine().length && !confirm(`Trocar a coleção atual (${plural(mine().length, 'carta diferente', 'cartas diferentes')}) pela cópia (${Object.keys(ok).length})?`)) return;
     localStorage.setItem(KEY, JSON.stringify(ok)); own = ok; sheet.close(); refresh(); toast('Coleção restaurada.');
-  } catch { toast('Esse arquivo não é uma cópia do Fichário.'); }
+  } catch { toast('Esse arquivo não é uma cópia do Tirei!'); }
 }
 
 // ---------- Scanner ----------
@@ -291,7 +316,7 @@ function found(h) { cam.on = false; cam.last = null; showCard(CARDS[h[0].i], { a
 function foundPack(h, certain = true) {
   if (certain) { if (cam) camOff(); go('pack', h[0].set); byPhoto = true; setView(open); scrollTo(0, 0); return; }
   if (cam) cam.on = false; cur = null;
-  sheet.innerHTML = `<div class="sh"><button class="round close" data-act="close" aria-label="Fechar">${ic('x')}</button><h1 style="padding-right:52px">Qual destes é o seu pacote?</h1><p style="margin:8px 0 14px">Não tive certeza. Compare com o nome escrito na embalagem.</p><div class="list" style="border:1px solid var(--line)">${h.slice(0, 5).map(({ set: s }) => `<button class="item" data-packset="${esc(s.id)}">${logo(s)}<span class="tx"><b>${esc(s.n)}</b><small>${esc(s.en || '')}</small></span></button>`).join('')}</div><div class="acts"><button class="btn wide soft" data-act="close">Nenhum destes</button></div></div>`;
+  sheet.innerHTML = `<div class="sh"><button class="close" data-act="close" aria-label="Fechar">${ic('x')}</button><h1 style="padding-right:52px">Qual destes é o seu pacote?</h1><p style="margin:8px 0 14px">Não tive certeza. Compare com o nome escrito na embalagem.</p><div class="list" style="border:1px solid var(--line)">${h.slice(0, 5).map(({ set: s }) => `<button class="item" data-packset="${esc(s.id)}">${cover(s)}<span class="tx"><b>${esc(s.n)}</b><small>${esc(s.en || '')}</small></span></button>`).join('')}</div><div class="acts"><button class="btn wide soft" data-act="close">Nenhum destes</button></div></div>`;
   if (!sheet.open) sheet.showModal(); sheet.scrollTop = 0;
 }
 async function shot() {
@@ -331,7 +356,7 @@ document.addEventListener('click', e => {
   if (d.step) {
     const { c, v } = cur, n = (own[c.id]?.v[v] || 0) + +d.step; if (!setQty(c, v, n)) return;
     if (+d.step > 0 && cam) { cam.added++; const t = $('#cnt', cam.el); t.hidden = false; t.textContent = plural(cam.added, 'carta guardada', 'cartas guardadas'); }
-    if (n === 1 && +d.step > 0) toast(`${c.n} está no fichário!`);
+    if (n === 1 && +d.step > 0) toast(`${c.n} está na coleção!`);
     cur.celebrate = false; return paintCard();
   }
   if (d.sort) { sort = d.sort; return albumBody(); }
