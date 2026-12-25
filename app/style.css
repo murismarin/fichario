@@ -83,6 +83,8 @@ h2{font-size:1.5rem;line-height:1.08;margin:32px 0 12px;text-wrap:balance}
 .item .cover,.item .count{width:84px;flex:none;position:relative}
 .item .cover{width:124px;background:var(--f);display:grid;place-items:center}
 .item .art{width:108px;height:64px;object-fit:contain}
+.item .cover{overflow:hidden}
+.item .foto{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 82%;transform:scale(1.08)}
 .item .ab{font:400 1.7rem/1 var(--titulo)}
 .item .cover .az{position:absolute;inset:0;width:100%;height:100%}
 .item .count{display:grid;place-items:center;font:400 1.6rem/1 var(--titulo);background:var(--cf);min-height:72px}

@@ -7,7 +7,9 @@ const SN={'Sword & Shield':'Espada e Escudo','Sun & Moon':'Sol e Lua','Trainer k
 const S=det.filter((s,k)=>det.findIndex(x=>x.id===s.id)===k&&ix.some(c=>c.s===s.id)).sort((a,b)=>b.releaseDate.localeCompare(a.releaseDate)),si=Object.fromEntries(S.map((s,i)=>[s.id,i]));
 // Poucos pedidos por vez: muitos juntos falham em silêncio e os logotipos somem.
 const has=async u=>{for(let k=0;k<4;k++){try{const r=await fetch(u,{method:'HEAD',signal:AbortSignal.timeout(8000)});if(r.ok)return true;if(r.status===404)return false}catch{}await new Promise(r=>setTimeout(r,300*(k+1)))}throw Error('sem resposta: '+u)};
-const sets=Array(S.length);let nx=0;await Promise.all(Array.from({length:8},async()=>{while(nx<S.length){const k=nx++,s=S[k];let logo;for(const l of new Set([s.logo,`https://assets.tcgdex.net/pt/${s.serie.id}/${s.id}/logo`,en[s.id]?.logo]))if(l&&!logo&&await has(l+'.webp'))logo=l+'.webp';sets[k]={id:s.id,n:s.name,en:en[s.id]?.name,se:s.serie.id,sn:SN[s.serie.name]||s.serie.name,d:s.releaseDate,of:s.cardCount.official,ab:s.abbreviation?.official,logo}}}));
+// Sem logotipo em nenhum idioma: foto do pacote no TCGplayer.
+const PH={me06:712099,'30th':696613};
+const sets=Array(S.length);let nx=0;await Promise.all(Array.from({length:8},async()=>{while(nx<S.length){const k=nx++,s=S[k];let logo;for(const l of new Set([s.logo,`https://assets.tcgdex.net/pt/${s.serie.id}/${s.id}/logo`,en[s.id]?.logo,`https://assets.tcgdex.net/fr/${s.serie.id}/${s.id}/logo`]))if(l&&!logo&&await has(l+'.webp'))logo=l+'.webp';sets[k]={id:s.id,n:s.name,en:en[s.id]?.name,se:s.serie.id,sn:SN[s.serie.name]||s.serie.name,d:s.releaseDate,of:s.cardCount.official,ab:s.abbreviation?.official,logo,ph:logo?undefined:PH[s.id]}}}));
 if(sets.filter(s=>s.logo).length<70)throw Error('logotipos sumiram');
 const seen=new Set(ord),all=[...ord,...ix.map((_,i)=>i).filter(i=>!seen.has(i))];
 const cards=all.map(i=>{const c=ix[i];return c.i==3?[si[c.s],c.l,c.n,used.indexOf(c.r),3,c.tp]:[si[c.s],c.l,c.n,used.indexOf(c.r),c.i]});
