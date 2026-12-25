@@ -6,6 +6,7 @@ const I = {
   album: '<path d="M5 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5zM5 3v18M9 8h6M9 12h6"/>',
   scan: '<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><rect x="8.5" y="7.5" width="7" height="9" rx="1"/>',
   pack: '<path d="M6 3h12v18H6zM6 7h12M6 17h12M12 9.5l.9 1.7 1.9.3-1.4 1.3.3 1.9-1.7-.9-1.7.9.3-1.9-1.4-1.3 1.9-.3z"/>',
+  dex: '<rect x="4" y="3" width="16" height="18" rx="2.5"/><circle cx="12" cy="9.500" r="3"/><path d="M8 17h3M15 17h1"/>',
   back: '<path d="M15 5l-7 7 7 7"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', find: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/>',
   gear: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
   plus: '<path d="M12 5v14M5 12h14"/>', minus: '<path d="M5 12h14"/>', photo: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4 3 2 4-4 5 5"/>',
@@ -26,15 +27,17 @@ const mark = t => `<svg viewBox="0 0 24 24" aria-hidden="true">${t < 2 ? '<circl
 const rar = c => `<span class="rar t${c.t}">${mark(c.t)}${esc(c.r)}</span>`;
 
 // ---------- Catálogo ----------
-let SETS = [], CARDS = [], BY = new Map();
+let SETS = [], CARDS = [], BY = new Map(), DEX = [];
 const img = (c, q = 'low') => c.tp ? `https://tcgplayer-cdn.tcgplayer.com/product/${c.tp}_${q === 'low' ? 200 : 400}w.jpg` : c.g ? `https://assets.tcgdex.net/${c.g}/${c.s.se}/${c.s.id}/${encodeURIComponent(c.l)}/${q}.webp` : '';
 const pic = (c, q) => c.g ? `<img src="${img(c, q)}" alt="${esc(c.n)}" loading="lazy" decoding="async"${c.tp ? ' class="tp"' : ' crossorigin="anonymous"'}>` : `<span class="ph">${esc(c.n)}<br>${esc(c.l)}</span>`;
 const code = c => c.s.of ? `${c.l}/${String(c.s.of).padStart(3, '0')}` : c.l;
 async function loadCatalog() {
-  const r = await fetch('catalog.json'); if (!r.ok) throw Error('catálogo');
+  const [r, x] = await Promise.all([fetch('catalog.json'), fetch('dex.json')]); if (!r.ok || !x.ok) throw Error('catálogo');
   const d = await r.json();
+  DEX = (await x.json()).map(([n, ty, h, w, from, en], i) => ({ no: i + 1, n, ty, h, w, from, k: fold(`${n} ${en || ''}`), cards: [], to: [] }));
+  for (const m of DEX) if (m.from) DEX[m.from - 1].to.push(m);
   SETS = d.sets.map(s => ({ ...s, cards: [] }));
-  CARDS = d.cards.map(([s, l, n, ri, g, tp], i) => { const c = { i, s: SETS[s], l, n, r: d.rar[ri][0], t: d.rar[ri][1], g: ['', 'pt', 'en', 'pt'][g], tp }; c.id = `${c.s.id}-${l}`; c.s.cards.push(c); BY.set(c.id, c); return c; });
+  CARDS = d.cards.map(([s, l, n, ri, g, tp, dx], i) => { const c = { i, s: SETS[s], l, n, r: d.rar[ri][0], t: d.rar[ri][1], g: ['', 'pt', 'en', 'pt'][g], tp, dx: [].concat(dx || []).map(k => DEX[k - 1]) }; c.dx.forEach(m => m.cards.push(c)); c.id = `${c.s.id}-${l}`; c.s.cards.push(c); BY.set(c.id, c); return c; });
   for (const s of SETS) { s.cards.sort((a, b) => a.l.localeCompare(b.l, 'en', { numeric: true })); s.pack = s.se !== 'tk' && !/^(sve|mee)$/.test(s.id) && s.cards.filter(c => c.r === 'Comum').length > 15; }
 }
 
@@ -42,13 +45,19 @@ async function loadCatalog() {
 const KEY = 'fichario.v1', VAR = { normal: 'Normal', foil: 'Brilhante', reverse: 'Reversa' };
 let own = {};
 try { own = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { }
+// Cópia de segurança: quando foi a última e quantas mudanças vieram depois.
+const BK = 'fichario.copia'; let bk = { at: 0, chg: 0, later: 0 };
+try { bk = { ...bk, ...JSON.parse(localStorage.getItem(BK)) }; } catch { }
+const setBk = o => { Object.assign(bk, o); try { localStorage.setItem(BK, JSON.stringify(bk)); } catch { } };
+const needCopy = n => bk.later < Date.now() && (bk.at ? bk.chg >= 10 : n >= 3);
+const lastCopy = () => bk.at ? `Última cópia em ${new Date(bk.at).toLocaleDateString('pt-BR')}${bk.chg ? `, com ${plural(bk.chg, 'mudança', 'mudanças')} depois dela` : '. Está em dia'}.` : 'Você ainda não salvou nenhuma cópia.';
 const qty = c => { const o = own[c.id]; return o ? Object.values(o.v).reduce((a, b) => a + b, 0) : 0; };
 function setQty(c, v, n) {
   const before = JSON.stringify(own), o = own[c.id] ||= { v: {}, at: Date.now() };
   if (n > 0) o.v[v] = n; else delete o.v[v];
   if (!Object.keys(o.v).length) delete own[c.id];
   try { localStorage.setItem(KEY, JSON.stringify(own)); } catch { own = JSON.parse(before); toast('Sem espaço para salvar neste aparelho.'); return false; }
-  navigator.storage?.persist?.(); return true;
+  setBk({ chg: bk.chg + 1 }); navigator.storage?.persist?.(); return true;
 }
 const mine = () => Object.keys(own).map(k => BY.get(k)).filter(Boolean);
 
@@ -79,7 +88,7 @@ async function each(a, n, f) { let i = 0; await Promise.all(Array.from({ length:
 
 // ---------- Azulejos ----------
 // Um só módulo, o "!" do nome, em quatro giros. Cada coleção tem par de cores e giros próprios.
-const C = { rosa: '#ff8cc6', manga: '#ffc02e', verde: '#2dbd76', ceu: '#5cbef5', tomate: '#e63c17', tinta: '#10322b', papel: '#fff' };
+const C = { rosa: '#ff8cc6', manga: '#ffc02e', verde: '#2dbd76', ceu: '#5cbef5', brasa: '#ff7a55', menta: '#b4cdc0', tomate: '#e63c17', tinta: '#10322b', papel: '#fff' };
 const PAIR = ['rosa tomate', 'verde manga', 'ceu tinta', 'manga rosa', 'verde tinta', 'rosa manga', 'ceu papel', 'manga tomate', 'verde rosa', 'ceu manga', 'rosa tinta', 'manga verde'].map(x => x.split(' '));
 const MIX = [['tomate', 'manga'], ['rosa', 'tomate'], ['verde', 'manga'], ['ceu', 'tinta'], ['manga', 'tomate'], ['tinta', 'rosa'], ['verde', 'tinta'], ['ceu', 'papel']];
 // Na fileira do topo a tinta é da marca e dos botões: nenhum azulejo usa essa cor de fundo.
@@ -102,19 +111,19 @@ const wall = (seed, pairs, l, r = '') => `<div class="wall">${l}${az(seed, 18, 1
 const BRAND = '<span class="mark">Tirei!</span>';
 
 // ---------- Navegação ----------
-let tab = 'album', open = null, scroll = {}, q = { album: '', pack: '' }, sort = 'new', setTab = 'stars';
+let tab = 'album', open = null, mon = null, reg = null, scroll = {}, q = { album: '', pack: '', dex: '' }, sort = 'new', setTab = 'stars';
 const view = $('#view'), sheet = $('#sheet');
 function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), 2600); }
 function tabs() {
-  $('#tabs').innerHTML = [['album', 'Coleção'], ['scan', 'Escanear'], ['pack', 'Pacotes']].map(([k, n]) => `<button data-tab="${k}" class="${k === 'scan' ? 'scan' : k === 'pack' ? 'f-verde' : 'f-rosa'}" ${k === tab ? 'aria-current="page"' : ''}>${ic(k)}${n}</button>`).join('');
+  $('#tabs').innerHTML = [['album', 'Coleção'], ['dex', 'Pokédex'], ['scan', 'Escanear'], ['pack', 'Pacotes']].map(([k, n]) => `<button data-tab="${k}" class="${k === 'scan' ? 'scan' : k === 'pack' ? 'f-verde' : k === 'dex' ? 'f-ceu' : 'f-rosa'}" ${k === tab ? 'aria-current="page"' : ''}>${ic(k)}${n}</button>`).join('');
 }
 function render() {
-  view.className = open ? field(open) : tab === 'pack' ? 'f-verde' : 'f-rosa';
+  view.className = open ? field(open) : mon ? 'f-' + TF[mon.ty[0]] : tab === 'pack' ? 'f-verde' : tab === 'dex' ? 'f-ceu' : 'f-rosa';
   tabs();
-  if (open) setView(open); else tab === 'pack' ? packs() : album();
+  if (open) setView(open); else if (mon) monView(mon); else if (tab === 'dex') dex(); else tab === 'pack' ? packs() : album();
 }
 let byPhoto = false;
-function go(t, s = null) { byPhoto = false; scroll[tab + (open?.id || '')] = scrollY; tab = t; open = s; if (s) setTab = t === 'pack' ? 'stars' : 'album'; render(); scrollTo(0, s ? 0 : scroll[t] || 0); view.focus({ preventScroll: true }); }
+function go(t, s = null, m = null) { byPhoto = false; scroll[tab + (open?.id || mon?.no || '')] = scrollY; tab = t; open = s; mon = m; allCards = false; if (s) setTab = t === 'pack' ? 'stars' : 'album'; render(); scrollTo(0, s || m ? 0 : scroll[t] || 0); view.focus({ preventScroll: true }); }
 
 // Capa: logotipo sobre a cor da coleção; sem logotipo, a foto do pacote; depois, a sigla impressa na carta; sem os dois, o azulejo.
 const cover = s => `<span class="cover ${field(s)}">${s.logo ? `<img class="art" data-set-id="${esc(s.id)}" src="${s.logo}" alt="" loading="lazy" decoding="async" crossorigin="anonymous">` : s.ph ? `<img class="art foto" data-set-id="${esc(s.id)}" src="https://tcgplayer-cdn.tcgplayer.com/product/${s.ph}_400w.jpg" alt="" loading="lazy" decoding="async">` : plain(s)}</span>`;
@@ -137,10 +146,10 @@ function albumBody() {
     out.innerHTML = a.length ? `<p class="hint">${all.length > 60 ? `Mostrando 60 de ${all.length.toLocaleString('pt-BR')}. Escreva também o nome da coleção para filtrar.` : plural(all.length, 'carta encontrada', 'cartas encontradas')}</p>${leaves(a)}` : `<div class="empty"><h2>Nenhuma carta com esse nome</h2><p>Confira a escrita ou tente só o começo do nome.</p></div>`;
     return;
   }
-  const inst = isIOS && !standalone ? `<div class="note"><b>Instale antes de guardar cartas</b>No Safari, toque em Compartilhar ${ic('share')} e depois em “Adicionar à Tela de Início”. A coleção do app instalado é separada da do Safari.</div>` : '';
+  const inst = isIOS && !standalone ? `<div class="note"><b>Instale antes de guardar cartas</b>No Safari, toque em Compartilhar ${ic('share')} e depois em “Adicionar à Tela de Início”. A coleção do app instalado é separada da do Safari.</div>` : m.length && needCopy(m.length) ? `<div class="note"><b>Proteja a coleção</b>${bk.at ? `${plural(bk.chg, 'mudança', 'mudanças')} desde a última cópia.` : 'Ela só existe neste aparelho.'} Se o ícone do app for apagado, só uma cópia traz as cartas de volta.<div class="two"><button class="btn" data-act="export">${ic('share')}Salvar cópia</button><button class="btn soft" data-act="later">Amanhã</button></div></div>` : '';
   if (!m.length) {
     const fan = SETS.filter(s => s.pack && s.logo).slice(0, 3).map(s => [...s.cards].filter(c => c.g).sort((a, b) => b.t - a.t)[0]).filter(Boolean);
-    out.innerHTML = `${inst}<div class="empty"><div class="fan">${az('comeco', 8, 5, MIX)}${fan.map(c => pic(c)).join('')}</div><h2>Vamos começar?</h2><p>Aponte a câmera para uma carta. O app descobre qual é e diz se ela é rara.</p><button class="btn" data-tab="scan">${ic('scan')}Escanear primeira carta</button></div>`;
+    out.innerHTML = `${inst}<div class="empty"><div class="fan">${az('comeco', 8, 5, MIX)}${fan.map(c => pic(c)).join('')}</div><h2>Vamos começar?</h2><p>Aponte a câmera para uma carta. O app descobre qual é e diz se ela é rara.</p><button class="btn" data-tab="scan">${ic('scan')}Escanear primeira carta</button><p style="margin:22px auto 0">Já tinha uma coleção?<br><button class="link" data-act="import">Restaurar uma cópia</button></p></div>`;
     return;
   }
   const by = new Map(); m.forEach(c => by.set(c.s, (by.get(c.s) || 0) + 1));
@@ -187,6 +196,47 @@ function setBody(s) {
   each(top, 6, price).then(() => { const e = $('#stars'); if (e && open === s && setTab === 'stars' && top.some(c => PR[c.id]) && !e.scrollLeft) e.innerHTML = strip(vals()); });
 }
 
+// ---------- Pokédex: preenchida pelas cartas da coleção ----------
+const TY = ['', 'Normal', 'Lutador', 'Voador', 'Venenoso', 'Terrestre', 'Pedra', 'Inseto', 'Fantasma', 'Aço', 'Fogo', 'Água', 'Planta', 'Elétrico', 'Psíquico', 'Gelo', 'Dragão', 'Sombrio', 'Fada'];
+// Cor do azulejo pelo tipo principal, só com as cores do mural.
+const TF = ['', 'menta', 'brasa', 'ceu', 'rosa', 'manga', 'manga', 'verde', 'rosa', 'menta', 'brasa', 'ceu', 'verde', 'manga', 'rosa', 'ceu', 'brasa', 'menta', 'rosa'];
+const REG = [['Kanto', 1, 151], ['Johto', 152, 251], ['Hoenn', 252, 386], ['Sinnoh', 387, 493], ['Unova', 494, 649], ['Kalos', 650, 721], ['Alola', 722, 809], ['Galar e Hisui', 810, 905], ['Paldea', 906, 1025]];
+const SPR = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/';
+const no = m => String(m.no).padStart(3, '0');
+const caught = () => new Set(mine().flatMap(c => c.dx));
+const cell = (m, has, now) => `<button class="mon f-${TF[m.ty[0]]} ${has ? '' : 'miss'}" data-mon="${m.no}" ${now === m ? 'aria-current="true"' : ''} aria-label="${esc(m.n)}, número ${m.no}, ${has ? 'na sua Pokédex' : 'falta'}"><span class="num">${no(m)}</span><img src="${SPR}${m.no}.png" alt="" width="96" height="96" loading="lazy" decoding="async" crossorigin="anonymous"><b>${esc(m.n)}</b></button>`;
+const mural = (a, has, now) => { let h = ''; for (let i = 0; i < a.length; i += 24) h += `<div class="mons">${a.slice(i, i + 24).map(m => cell(m, has.has(m), now)).join('')}</div>`; return h; };
+function dex() {
+  const n = caught().size;
+  view.innerHTML = `<header class="top">${wall('pokedex', ROW, BRAND)}<div class="hd"><h1>Pokédex</h1><p class="num">${n ? `Você já encontrou ${n.toLocaleString('pt-BR')} de ${plural(DEX.length, 'Pokémon', 'Pokémon')}` : 'Cada carta guardada na coleção revela um Pokémon aqui.'}</p><span class="bar"><i style="width:${n ? Math.max(1.5, n / DEX.length * 100) : 0}%"></i></span>${searchBox('dex', 'Nome ou número do Pokémon')}</div></header><div class="body" id="out"></div>`;
+  dexBody();
+}
+function dexBody() {
+  const has = caught(), f = fold(q.dex), out = $('#out');
+  if (f) {
+    const a = /^\d+$/.test(f) ? DEX.filter(m => m.no === +f) : DEX.filter(m => m.k.includes(f)).sort((a, b) => b.k.startsWith(f) - a.k.startsWith(f));
+    out.innerHTML = a.length ? `<p class="hint" style="margin-top:0">${plural(a.length, 'Pokémon encontrado', 'Pokémon encontrados')}</p>${mural(a, has)}` : '<div class="empty"><h2>Nenhum Pokémon com esse nome</h2><p>Confira a escrita ou tente só o começo do nome.</p></div>';
+    return;
+  }
+  if (reg === null || (reg < 0 && !has.size)) reg = has.size ? -1 : 0;
+  const R = reg < 0 ? DEX.filter(m => has.has(m)) : DEX.slice(REG[reg][1] - 1, REG[reg][2]), got = R.filter(m => has.has(m)).length;
+  out.innerHTML = `<div class="chips row" role="group" aria-label="Região">${has.size ? `<button data-reg="-1" aria-pressed="${reg < 0}">Encontrados</button>` : ''}${REG.map(([n], i) => `<button data-reg="${i}" aria-pressed="${reg === i}">${n}</button>`).join('')}</div>
+  <h2>${reg < 0 ? 'Você já encontrou' : REG[reg][0]}${reg < 0 ? '' : ` <small class="num">${got} de ${R.length}</small>`}</h2>${mural(R, has)}`;
+  $('.row [aria-pressed=true]', out)?.scrollIntoView({ block: 'nearest', inline: 'center' });
+}
+let allCards = false;
+function monView(m) {
+  const has = caught(), got = m.cards.filter(qty), c = C[TF[m.ty[0]]], r = REG.find(x => m.no <= x[2])[0];
+  let root = m; while (root.from) root = DEX[root.from - 1];
+  const fam = [root]; for (let i = 0; i < fam.length; i++) fam.push(...fam[i].to);
+  const L = [...m.cards].sort((a, b) => !!qty(b) - !!qty(a) || b.s.d.localeCompare(a.s.d) || b.t - a.t), a = allCards ? L : L.slice(0, Math.max(18, Math.ceil(got.length / 9) * 9));
+  const dec = (v, u) => (v / 10).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '\u00a0' + u;
+  view.innerHTML = `<header class="top">${wall('mon' + m.no, [[c, C.papel], [c, C.tinta]], `<button data-act="back" aria-label="Voltar para a Pokédex">${ic('back')}</button>`)}<div class="hd mono"><img src="${SPR}other/home/${m.no}.png" alt="${esc(m.n)}" width="220" height="220" decoding="async" crossorigin="anonymous"><h1>${esc(m.n)}</h1><p class="num">Nº ${no(m)}, ${got.length ? 'já está na sua Pokédex' : 'ainda falta na sua Pokédex'}</p></div></header>
+  <div class="body"><dl class="facts" style="margin-top:0"><dt>${m.ty.length > 1 ? 'Tipos' : 'Tipo'}</dt><dd>${m.ty.map(t => TY[t]).join(' e ')}</dd><dt>Altura</dt><dd class="num">${dec(m.h, 'm')}</dd><dt>Peso</dt><dd class="num">${dec(m.w, 'kg')}</dd><dt>Região</dt><dd>${r}</dd></dl>
+  ${fam.length > 1 ? `<h2>Evoluções</h2>${mural(fam, has, m)}` : '<p class="hint">Este Pokémon não evolui.</p>'}
+  <h2>Cartas <small class="num">${got.length ? `você tem ${got.length} de ${m.cards.length}` : m.cards.length}</small></h2>${leaves(a)}${a.length < L.length ? `<button class="btn wide soft" data-act="allcards">Mostrar as ${L.length} cartas</button>` : ''}</div>`;
+}
+
 // ---------- Ficha da carta ----------
 let cur = null;
 function showCard(c, { alts = [], scan = false } = {}) {
@@ -210,6 +260,7 @@ function paintCard(p = PR[cur.c.id], done = !!PR[cur.c.id]) {
   <dl class="facts"><dt>Valor de referência</dt><dd class="num">${pr ? '<small>cerca de</small> ' + brl(pr) : done ? 'sem preço agora' : 'buscando…'}</dd></dl>
   ${n ? `<div class="step"><button data-step="-1" aria-label="Tirar uma">${ic('minus')}</button><output class="num" aria-label="Quantidade">${n}</output><button data-step="1" aria-label="Adicionar uma">${ic('plus')}</button><span>na sua coleção</span></div>` : ''}
   <div class="acts">${n ? '' : `<button class="btn wide" data-step="1">${ic('plus')}Guardar na coleção</button>`}${scan ? `<button class="btn wide ${n ? '' : 'soft'}" data-act="close">${ic('scan')}Escanear outra</button>` : ''}
+  ${c.dx.filter(m => m !== mon).map(m => `<button class="btn wide soft" data-tomon="${m.no}">${ic('dex')}Ver ${esc(m.n)} na Pokédex</button>`).join('')}
   ${open === c.s ? '' : `<button class="btn wide soft" data-act="toset">${ic('pack')}O que mais vem nessa coleção</button>`}</div></div>`;
   // Mantém a imagem no lugar para não piscar quando o preço chega.
   const old = $('.stage', sheet), same = old?.dataset.id === c.id;
@@ -222,24 +273,25 @@ function refresh() { const y = scrollY; render(); scrollTo(0, y); }
 function settings() {
   cur = null;
   sheet.innerHTML = `<div class="sh"><button class="close" data-act="close" aria-label="Fechar">${ic('x')}</button><h1>Ajustes</h1>
-  <h2>Cópia de segurança</h2><p>A coleção fica só neste aparelho. Salve uma cópia de vez em quando em Arquivos ou no iCloud Drive.</p>
+  <h2>Cópia de segurança</h2><p>A coleção fica só neste aparelho, e apagar o ícone do app apaga as cartas. Salve a cópia em Arquivos, no iCloud Drive.</p><p class="hint">${lastCopy()}</p>
   <div class="acts"><button class="btn wide" data-act="export">${ic('share')}Salvar cópia</button><button class="btn wide soft" data-act="import">Restaurar uma cópia</button><button class="btn wide danger" data-act="wipe">Apagar toda a coleção</button></div>
-  <h2>Sobre</h2><p>${plural(CARDS.length, 'carta', 'cartas')} no catálogo. As fotos da câmera são analisadas no aparelho e não são enviadas a ninguém. Dados, imagens e preços vêm do TCGdex; algumas imagens de energias e promocionais vêm do TCGplayer.</p>
+  <h2>Sobre</h2><p>${plural(CARDS.length, 'carta', 'cartas')} no catálogo. As fotos da câmera são analisadas no aparelho e não são enviadas a ninguém. Dados, imagens e preços vêm do TCGdex; algumas imagens de energias e promocionais vêm do TCGplayer. Os dados e desenhos da Pokédex vêm do PokéAPI.</p>
   <p class="hint">App de uso familiar, sem vínculo com Nintendo, Creatures, GAME FREAK ou The Pokémon Company.</p></div>`;
-  sheet.showModal();
+  if (!sheet.open) sheet.showModal();
 }
 async function exportar() {
   const f = new File([JSON.stringify({ app: 'fichario', v: 1, own }, null, 1)], `tirei-${new Date().toISOString().slice(0, 10)}.json`, { type: 'application/json' });
-  if (navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f] }); return; } catch (e) { if (e.name === 'AbortError') return; } }
-  const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  if (navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f] }); return copied(); } catch (e) { if (e.name === 'AbortError') return; } }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); copied();
 }
+function copied() { setBk({ at: Date.now(), chg: 0, later: 0 }); toast('Cópia salva.'); if (sheet.open) settings(); refresh(); }
 function pickFile(accept, cb) { const i = document.createElement('input'); i.type = 'file'; i.accept = accept; i.onchange = () => i.files[0] && cb(i.files[0]); i.click(); }
 async function restaurar(f) {
   try {
     const d = JSON.parse(await f.text()); if (d.app !== 'fichario' || typeof d.own !== 'object') throw 0;
     const ok = {}; for (const [k, o] of Object.entries(d.own)) if (BY.has(k)) { const v = {}; for (const x of Object.keys(VAR)) { const n = Math.floor(o.v?.[x]); if (n > 0) v[x] = Math.min(n, 9999); } if (Object.keys(v).length) ok[k] = { v, at: +o.at || Date.now() }; }
     if (mine().length && !confirm(`Trocar a coleção atual (${plural(mine().length, 'carta diferente', 'cartas diferentes')}) pela cópia (${Object.keys(ok).length})?`)) return;
-    localStorage.setItem(KEY, JSON.stringify(ok)); own = ok; sheet.close(); refresh(); toast('Coleção restaurada.');
+    localStorage.setItem(KEY, JSON.stringify(ok)); own = ok; setBk({ at: Date.now(), chg: 0, later: 0 }); sheet.close(); refresh(); toast('Coleção restaurada.');
   } catch { toast('Esse arquivo não é uma cópia do Tirei!'); }
 }
 
@@ -353,30 +405,35 @@ document.addEventListener('click', e => {
   if (d.tab) return go(d.tab);
   if (d.set) return go(tab, SETS.find(s => s.id === d.set));
   if (d.card) return showCard(BY.get(d.card));
+  if (d.mon) return go('dex', null, DEX[d.mon - 1]);
+  if (d.tomon) { if (cam) camOff(); sheet.close(); return go('dex', null, DEX[d.tomon - 1]); }
+  if (d.reg) { reg = +d.reg; return dexBody(); }
   if (d.alt) { const a = BY.get(d.alt), l = [cur.c, ...cur.alts].filter(x => x !== a); return showCard(a, { alts: l, scan: cur.scan }); }
   if (d.var) { cur.v = d.var; cur.celebrate = false; return paintCard(); }
   if (d.step) {
-    const { c, v } = cur, n = (own[c.id]?.v[v] || 0) + +d.step; if (!setQty(c, v, n)) return;
+    const { c, v } = cur, n = (own[c.id]?.v[v] || 0) + +d.step, seen = caught(); if (!setQty(c, v, n)) return;
     if (+d.step > 0 && cam) { cam.added++; const t = $('#cnt', cam.el); t.hidden = false; t.textContent = plural(cam.added, 'carta guardada', 'cartas guardadas'); }
-    if (n === 1 && +d.step > 0) toast(`${c.n} está na coleção!`);
+    if (n === 1 && +d.step > 0) { const nw = c.dx.filter(m => !seen.has(m)).map(m => m.n); toast(nw.length ? `${nw.join(' e ')} ${nw.length > 1 ? 'entraram' : 'entrou'} na sua Pokédex!` : `${c.n} está na coleção!`); }
     cur.celebrate = false; return paintCard();
   }
   if (d.sort) { sort = d.sort; return albumBody(); }
   if (d.seg) { setTab = d.seg; $$('[data-seg]').forEach(x => x.setAttribute('aria-pressed', x === b)); return setBody(open); }
   switch (d.act) {
     case 'back': return go(tab);
+    case 'allcards': { const y = scrollY; allCards = true; monView(mon); return scrollTo(0, y); }
     case 'close': return sheet.close();
     case 'toset': { const s = cur.c.s; if (cam) camOff(); sheet.close(); return go('pack', s); }
     case 'settings': return settings();
     case 'export': return exportar();
+    case 'later': setBk({ later: Date.now() + DAY }); return refresh();
     case 'import': return pickFile('.json,application/json', restaurar);
-    case 'wipe': if (mine().length && confirm('Apagar todas as cartas da coleção? Não dá para desfazer.')) { own = {}; localStorage.removeItem(KEY); sheet.close(); refresh(); toast('Coleção apagada.'); } return;
+    case 'wipe': if (mine().length && confirm('Apagar todas as cartas da coleção? Não dá para desfazer.')) { own = {}; localStorage.removeItem(KEY); setBk({ at: 0, chg: 0, later: 0 }); sheet.close(); refresh(); toast('Coleção apagada.'); } return;
     case 'camoff': return camOff();
     case 'shot': return shot();
     case 'photo': return pickFile('image/*', fromPhoto);
   }
 });
-let qt; document.addEventListener('input', e => { const k = e.target.dataset?.q; if (!k) return; q[k] = e.target.value; clearTimeout(qt); qt = setTimeout(() => k === 'album' ? albumBody() : packBody(), 160); });
+let qt; document.addEventListener('input', e => { const k = e.target.dataset?.q; if (!k) return; q[k] = e.target.value; clearTimeout(qt); qt = setTimeout(() => k === 'album' ? albumBody() : k === 'dex' ? dexBody() : packBody(), 160); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && cam && !sheet.open) camOff(); });
 document.addEventListener('error', e => { if (e.target.tagName === 'IMG') { if (e.target.matches('.logo')) e.target.remove(); else if (e.target.matches('.art')) e.target.outerHTML = plain(SETS.find(s => s.id === e.target.dataset.setId)); else e.target.style.visibility = 'hidden'; } }, true);
 
