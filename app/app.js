@@ -27,15 +27,15 @@ const rar = c => `<span class="rar t${c.t}">${mark(c.t)}${esc(c.r)}</span>`;
 
 // ---------- Catálogo ----------
 let SETS = [], CARDS = [], BY = new Map();
-const img = (c, q = 'low') => c.g ? `https://assets.tcgdex.net/${c.g}/${c.s.se}/${c.s.id}/${encodeURIComponent(c.l)}/${q}.webp` : '';
-const pic = (c, q) => c.g ? `<img src="${img(c, q)}" alt="${esc(c.n)}" loading="lazy" decoding="async" crossorigin="anonymous">` : `<span class="ph">${esc(c.n)}<br>${esc(c.l)}</span>`;
+const img = (c, q = 'low') => c.tp ? `https://tcgplayer-cdn.tcgplayer.com/product/${c.tp}_${q === 'low' ? 200 : 400}w.jpg` : c.g ? `https://assets.tcgdex.net/${c.g}/${c.s.se}/${c.s.id}/${encodeURIComponent(c.l)}/${q}.webp` : '';
+const pic = (c, q) => c.g ? `<img src="${img(c, q)}" alt="${esc(c.n)}" loading="lazy" decoding="async"${c.tp ? ' class="tp"' : ' crossorigin="anonymous"'}>` : `<span class="ph">${esc(c.n)}<br>${esc(c.l)}</span>`;
 const code = c => c.s.of ? `${c.l}/${String(c.s.of).padStart(3, '0')}` : c.l;
 async function loadCatalog() {
   const r = await fetch('catalog.json'); if (!r.ok) throw Error('catálogo');
   const d = await r.json();
   SETS = d.sets.map(s => ({ ...s, cards: [] }));
-  CARDS = d.cards.map(([s, l, n, ri, g], i) => { const c = { i, s: SETS[s], l, n, r: d.rar[ri][0], t: d.rar[ri][1], g: ['', 'pt', 'en'][g] }; c.id = `${c.s.id}-${l}`; c.s.cards.push(c); BY.set(c.id, c); return c; });
-  for (const s of SETS) { s.cards.sort((a, b) => a.l.localeCompare(b.l, 'en', { numeric: true })); s.pack = s.cards.filter(c => c.r === 'Comum').length > 15; }
+  CARDS = d.cards.map(([s, l, n, ri, g, tp], i) => { const c = { i, s: SETS[s], l, n, r: d.rar[ri][0], t: d.rar[ri][1], g: ['', 'pt', 'en', 'pt'][g], tp }; c.id = `${c.s.id}-${l}`; c.s.cards.push(c); BY.set(c.id, c); return c; });
+  for (const s of SETS) { s.cards.sort((a, b) => a.l.localeCompare(b.l, 'en', { numeric: true })); s.pack = s.se !== 'tk' && s.cards.filter(c => c.r === 'Comum').length > 15; }
 }
 
 // ---------- Coleção (fica só neste aparelho) ----------
@@ -61,7 +61,8 @@ function price(c) {
   const p = PR[c.id]; if (p && p.at > Date.now() - 3 * DAY) return Promise.resolve(p);
   if (!wait.has(c.id)) wait.set(c.id, (async () => {
     try {
-      const [r, fx] = await Promise.all([fetch(`https://api.tcgdex.net/v2/${c.g || 'pt'}/cards/${encodeURIComponent(c.id)}`, { signal: AbortSignal.timeout(9000) }), rate()]);
+      const ask = l => fetch(`https://api.tcgdex.net/v2/${l}/cards/${encodeURIComponent(c.id)}`, { signal: AbortSignal.timeout(9000) });
+      const [r, fx] = await Promise.all([ask(c.g || 'pt').then(r => r.status === 404 && c.g !== 'en' ? ask('en') : r), rate()]);
       if (!r.ok || !fx) return p || null;
       const j = await r.json(), t = j.pricing?.tcgplayer || {}, m = j.pricing?.cardmarket || {}, u = k => t[k]?.marketPrice ? t[k].marketPrice * fx.usd : 0;
       const e = m.trend ? m.trend * fx.eur : 0, eh = m['trend-holo'] ? m['trend-holo'] * fx.eur : 0, V = j.variants || {};
@@ -196,7 +197,7 @@ function settings() {
   sheet.innerHTML = `<div class="sh"><button class="round close" data-act="close" aria-label="Fechar">${ic('x')}</button><h1>Ajustes</h1>
   <h2>Cópia de segurança</h2><p>A coleção fica só neste aparelho. Salve uma cópia de vez em quando em Arquivos ou no iCloud Drive.</p>
   <div class="acts"><button class="btn wide" data-act="export">${ic('share')}Salvar cópia</button><button class="btn wide soft" data-act="import">Restaurar uma cópia</button><button class="btn wide danger" data-act="wipe">Apagar toda a coleção</button></div>
-  <h2>Sobre</h2><p>${plural(CARDS.length, 'carta', 'cartas')} no catálogo. As fotos da câmera são analisadas no aparelho e não são enviadas a ninguém. Dados, imagens e preços vêm do TCGdex.</p>
+  <h2>Sobre</h2><p>${plural(CARDS.length, 'carta', 'cartas')} no catálogo. As fotos da câmera são analisadas no aparelho e não são enviadas a ninguém. Dados, imagens e preços vêm do TCGdex; algumas imagens de energias e promocionais vêm do TCGplayer.</p>
   <p class="hint">App de uso familiar, sem vínculo com Nintendo, Creatures, GAME FREAK ou The Pokémon Company.</p></div>`;
   sheet.showModal();
 }
@@ -230,12 +231,15 @@ const cv = document.createElement('canvas'); cv.width = FW; cv.height = FH; cons
 // Reduz em etapas: uma redução direta de 1080p perde detalhe e gera serrilhado.
 const c2 = document.createElement('canvas'); c2.width = FW * 3; c2.height = FH * 3; const x2 = c2.getContext('2d'); x2.imageSmoothingQuality = 'high';
 function grab(src, sx, sy, sw, sh) { x2.fillStyle = '#777'; x2.fillRect(0, 0, c2.width, c2.height); x2.drawImage(src, sx, sy, sw, sh, 0, 0, c2.width, c2.height); cx.drawImage(c2, 0, 0, FW, FH); return cx.getImageData(0, 0, FW, FH); }
-const other = h => h.find(x => CARDS[x.i].n !== CARDS[h[0].i].n)?.s ?? 0;
-const sure = h => h?.length && h[0].s >= .82 && h[0].s - other(h) >= .05;
+// "Energia de Fogo" e "Energia de Fogo Básica" são a mesma carta em impressões diferentes.
+const same = c => c.n.replace(/^(Energia .+) Básica$/, '$1');
+const other = h => h.find(x => same(CARDS[x.i]) !== same(CARDS[h[0].i]))?.s ?? 0;
+// Nas energias básicas vale a folga do símbolo (gap), calculada em energy.js.
+const sure = h => h?.length && h[0].s >= .82 && (h[0].gap ?? h[0].s - other(h)) >= .05;
 // Várias artes por coleção: fica a melhor nota de cada uma.
 function packHits(h, ids) { const m = new Map(); for (const x of h) { const st = SETS.find(s => s.id === ids[x.i]); if (st && !m.has(st)) m.set(st, x.s); } return [...m].map(([set, s]) => ({ set, s })); }
 const surePack = h => h?.length && h[0].s >= .6 && h[0].s - (h[1]?.s ?? .4) >= .05;
-const altsOf = h => { const top = CARDS[h[0].i], a = h.slice(1).filter(x => x.s > .7).map(x => CARDS[x.i]).filter(c => c.n === top.n || !sure(h)); return a.slice(0, 6); };
+const altsOf = h => { const top = CARDS[h[0].i], a = h.slice(1).filter(x => x.s > .7).map(x => CARDS[x.i]).filter(c => same(c) === same(top) || !sure(h)); return a.slice(0, 6); };
 
 const HELP = { card: 'Encaixe a carta na moldura', pack: 'Encaixe a frente do pacote na moldura' };
 async function scanner(mode = 'card') {
@@ -275,7 +279,7 @@ async function loop(me) {
       if (mode !== me.mode) continue;
       if (h === null && f) { say('O leitor não carregou. Confira a internet e abra de novo.'); me.on = false; }
       else if (me.on && !me.busy) {
-        const pk = mode === 'pack', ok = pk ? surePack(h) : sure(h), id = ok ? (pk ? h[0].set.id : CARDS[h[0].i].n) : null;
+        const pk = mode === 'pack', ok = pk ? surePack(h) : sure(h), id = ok ? (pk ? h[0].set.id : same(CARDS[h[0].i])) : null;
         $('.guide', me.el).classList.toggle('near', ok);
         if (ok && me.last === id) pk ? foundPack(h) : found(h); else { me.last = id; if (Date.now() - me.t > 9000) say('Evite reflexo e use um fundo liso'); }
       }

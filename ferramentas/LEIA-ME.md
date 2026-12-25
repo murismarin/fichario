@@ -11,3 +11,13 @@ Rode na pasta do projeto, com Node instalado:
 Depois dos passos acima: `mkdir -p packs`, baixe `https://tcgcsv.com/tcgplayer/3/groups` como `packs/groups.json` e rode
 `packs.mjs`, `packimg.mjs`, `packcut.mjs 0` até `packcut.mjs 7`, `packfix.mjs`, `packsleeve.mjs` e `packmodel.mjs`.
 No fim, copie `packs/packs.bin` para `app/`. Fotos em escadinha precisam das caixas marcadas à mão em `packfix.mjs`.
+
+## Energias, promocionais e kits
+
+O TCGdex não tem foto de várias energias e promos. Depois de `img.mjs`:
+
+1. `produtos.mjs`: lista os produtos do TCGplayer (via tcgcsv.com) em `fill/products.json`.
+2. Baixe as listas em inglês do TCGdex: `fill/sets/<id>.json` (uma por coleção) e `fill/en-cards.json` (`/v2/en/cards`).
+3. `completar.mjs`: preenche as imagens que faltam, soma promos e kits e unifica os nomes das energias. Parte das cópias `data/index-v1.json`, `thumbs-v1.bin` e `sets-v1.json`.
+4. `pca.mjs 112`, `energias.mjs` (gera `energy.bin`, usado por `app/energy.js`) e `catalog.mjs`.
+5. `medir.mjs`: mede o acerto por grupo (`ene`, `pro`, `gal`, `pt`, `en`).
