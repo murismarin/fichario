@@ -4,3 +4,4 @@ data/
 packs/
 .DS_Store
 package*.json
+.impeccable/

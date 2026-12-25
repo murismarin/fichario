@@ -1,0 +1,3 @@
+import fs from 'fs';import sharp from 'sharp';
+// Ícone: o "!" com a haste em forma de carta, sobre o azulejo rosa.
+const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" fill="#ff8cc6"/><g transform="translate(256 256) scale(1.14) rotate(10) translate(-256 -254)"><path d="M158 72q-1-26 25-26h146q26 0 25 26l-12 212q-2 24-26 24H196q-24 0-26-24Z" fill="#10322b"/><path d="M184 72h144l-6 112H190Z" fill="#ffc02e"/><path d="M184 72h144L190 184Z" fill="#e63c17"/><path d="M212 220h88M216 256h50" stroke="#fff" stroke-width="18" stroke-linecap="round"/><circle cx="256" cy="396" r="64" fill="#e63c17"/></g></svg>`;

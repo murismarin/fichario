@@ -1,4 +1,4 @@
-# Fichário
+# Tirei!
 
 App web para a coleção de cartas da família. Funciona no iPhone pela Tela de Início.
 

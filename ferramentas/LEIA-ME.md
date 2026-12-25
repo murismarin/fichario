@@ -21,3 +21,5 @@ O TCGdex não tem foto de várias energias e promos. Depois de `img.mjs`:
 3. `completar.mjs`: preenche as imagens que faltam, soma promos e kits e unifica os nomes das energias. Parte das cópias `data/index-v1.json`, `thumbs-v1.bin` e `sets-v1.json`.
 4. `pca.mjs 112`, `energias.mjs` (gera `energy.bin`, usado por `app/energy.js`) e `catalog.mjs`.
 5. `medir.mjs`: mede o acerto por grupo (`ene`, `pro`, `gal`, `pt`, `en`).
+
+`icone.mjs` gera os ícones do app.
