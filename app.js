@@ -35,7 +35,7 @@ async function loadCatalog() {
   const d = await r.json();
   SETS = d.sets.map(s => ({ ...s, cards: [] }));
   CARDS = d.cards.map(([s, l, n, ri, g, tp], i) => { const c = { i, s: SETS[s], l, n, r: d.rar[ri][0], t: d.rar[ri][1], g: ['', 'pt', 'en', 'pt'][g], tp }; c.id = `${c.s.id}-${l}`; c.s.cards.push(c); BY.set(c.id, c); return c; });
-  for (const s of SETS) { s.cards.sort((a, b) => a.l.localeCompare(b.l, 'en', { numeric: true })); s.pack = s.se !== 'tk' && s.cards.filter(c => c.r === 'Comum').length > 15; }
+  for (const s of SETS) { s.cards.sort((a, b) => a.l.localeCompare(b.l, 'en', { numeric: true })); s.pack = s.se !== 'tk' && !/^(sve|mee)$/.test(s.id) && s.cards.filter(c => c.r === 'Comum').length > 15; }
 }
 
 // ---------- Coleção (fica só neste aparelho) ----------
@@ -116,8 +116,8 @@ function render() {
 let byPhoto = false;
 function go(t, s = null) { byPhoto = false; scroll[tab + (open?.id || '')] = scrollY; tab = t; open = s; if (s) setTab = t === 'pack' ? 'stars' : 'album'; render(); scrollTo(0, s ? 0 : scroll[t] || 0); view.focus({ preventScroll: true }); }
 
-// Capa: logotipo sobre a cor da coleção; sem logotipo, a sigla impressa na carta; sem os dois, o azulejo.
-const cover = s => `<span class="cover ${field(s)}">${s.logo ? `<img class="art" data-set-id="${esc(s.id)}" src="${s.logo}" alt="" loading="lazy" decoding="async" crossorigin="anonymous">` : plain(s)}</span>`;
+// Capa: logotipo sobre a cor da coleção; sem logotipo, a foto do pacote; depois, a sigla impressa na carta; sem os dois, o azulejo.
+const cover = s => `<span class="cover ${field(s)}">${s.logo ? `<img class="art" data-set-id="${esc(s.id)}" src="${s.logo}" alt="" loading="lazy" decoding="async" crossorigin="anonymous">` : s.ph ? `<img class="art foto" data-set-id="${esc(s.id)}" src="https://tcgplayer-cdn.tcgplayer.com/product/${s.ph}_400w.jpg" alt="" loading="lazy" decoding="async">` : plain(s)}</span>`;
 const plain = s => s.ab ? `<span class="ab">${esc(s.ab)}</span>` : az(s.id, 3, 2, duo(s));
 const pocket = c => { const n = qty(c); return `<button class="pocket ${n ? '' : 'miss'}" data-card="${esc(c.id)}" aria-label="${esc(c.n)}, ${n ? plural(n, 'cópia', 'cópias') : 'falta'}">${pic(c)}${n ? (n > 1 ? `<span class="qty num">${n}</span>` : '') : `<span class="no num">${esc(c.l)}</span>`}</button>`; };
 const leaves = a => { let h = ''; for (let i = 0; i < a.length; i += 9) h += `<div class="leaf">${a.slice(i, i + 9).map(pocket).join('')}</div>`; return h; };
