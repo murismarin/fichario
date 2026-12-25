@@ -117,6 +117,11 @@ h2 small{font:600 1rem/1 Texto,sans-serif;color:var(--ink2);white-space:nowrap}
 .mono img{display:block;margin:0 auto 10px;width:220px;height:220px;object-fit:contain}
 .mono p{margin-inline:auto}
 
+.code{font:400 1.45rem/1.2 var(--titulo);letter-spacing:.03em;text-align:center;background:var(--manga);border-radius:var(--r);padding:16px 8px;margin:14px 0;user-select:all;-webkit-user-select:all;white-space:nowrap}
+input.code{display:block;width:100%;border:0;background:#dcebe4;text-transform:uppercase;font-size:1.3rem;min-height:58px;user-select:text;-webkit-user-select:text}
+input.code::placeholder{color:var(--ink2);opacity:.75}
+.err{color:var(--tomate2);font-weight:700;min-height:1.42em}
+
 /* Raridade: quanto mais "!", mais difícil de tirar */
 .rar{display:inline-flex;align-items:center;gap:7px;font-weight:750;color:var(--c)}
 .rar svg{width:17px;height:17px;fill:currentColor;stroke:none}

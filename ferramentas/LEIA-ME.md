@@ -23,3 +23,10 @@ O TCGdex não tem foto de várias energias e promos. Depois de `img.mjs`:
 5. `medir.mjs`: mede o acerto por grupo (`ene`, `pro`, `gal`, `pt`, `en`).
 
 `icone.mjs` gera os ícones do app.
+
+## Cópia automática (Firebase)
+
+- Banco: Realtime Database do projeto `tirei`, plano Spark. O endereço fica em `PROD`, em `app/cloud.js`.
+- Regras: `firebase-regras.json`, coladas em Realtime Database > Regras. Só dá para ler ou gravar sabendo o código de 16 caracteres; não dá para listar nem apagar uma coleção inteira.
+- Cada carta é um registro `{m: hora da mudança, a: hora em que entrou, n/f/r: quantidades}`. Só `m` quer dizer carta retirada. Entre aparelhos, vale o `m` mais novo.
+- Para testar: `http://localhost:8766/?db=<endereço do banco>`. Sem `?db=`, a função fica desligada no computador.

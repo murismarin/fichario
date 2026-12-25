@@ -1,0 +1,21 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "c": {
+      "$code": {
+        ".read": "$code.matches(/^[2-9A-HJ-NP-Z]{16}$/)",
+        ".write": "$code.matches(/^[2-9A-HJ-NP-Z]{16}$/) && newData.exists()",
+        "$card": {
+          ".validate": "$card.length < 48 && newData.hasChildren(['m'])",
+          "m": { ".validate": "newData.isNumber() && newData.val() < now + 86400000" },
+          "a": { ".validate": "newData.isNumber()" },
+          "n": { ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() < 10000" },
+          "f": { ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() < 10000" },
+          "r": { ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() < 10000" },
+          "$other": { ".validate": false }
+        }
+      }
+    }
+  }
+}
