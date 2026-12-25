@@ -1,3 +1,4 @@
+import * as cloud from './cloud.js';
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const fold = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -46,7 +47,7 @@ const KEY = 'fichario.v1', VAR = { normal: 'Normal', foil: 'Brilhante', reverse:
 let own = {};
 try { own = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { }
 // Cópia de segurança: quando foi a última e quantas mudanças vieram depois.
-const BK = 'fichario.copia'; let bk = { at: 0, chg: 0, later: 0 };
+const BK = 'fichario.copia'; let bk = { at: 0, chg: 0, later: 0, kept: 0 };
 try { bk = { ...bk, ...JSON.parse(localStorage.getItem(BK)) }; } catch { }
 const setBk = o => { Object.assign(bk, o); try { localStorage.setItem(BK, JSON.stringify(bk)); } catch { } };
 const needCopy = n => bk.later < Date.now() && (bk.at ? bk.chg >= 10 : n >= 3);
@@ -57,7 +58,22 @@ function setQty(c, v, n) {
   if (n > 0) o.v[v] = n; else delete o.v[v];
   if (!Object.keys(o.v).length) delete own[c.id];
   try { localStorage.setItem(KEY, JSON.stringify(own)); } catch { own = JSON.parse(before); toast('Sem espaço para salvar neste aparelho.'); return false; }
-  setBk({ chg: bk.chg + 1 }); navigator.storage?.persist?.(); return true;
+  setBk({ chg: bk.chg + 1 }); cloud.touch([c.id]); navigator.storage?.persist?.(); return true;
+}
+// Mudanças que chegaram da cópia na internet.
+let news = false;
+function receive(ch) {
+  const next = { ...own }; for (const id in ch) ch[id] ? next[id] = ch[id] : delete next[id];
+  try { localStorage.setItem(KEY, JSON.stringify(next)); } catch { return false; }
+  own = next; news = true;
+}
+function synced() {
+  const e = $('#cloudst'); if (e) e.textContent = cloudLine();
+  if (news && !cam && !sheet.open && document.activeElement?.tagName !== 'INPUT') { news = false; refresh(); }
+}
+function cloudLine() {
+  const { ok, wait } = cloud.status(), h = ok && new Date(ok).toLocaleString('pt-BR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+  return wait ? `${plural(wait, 'mudança espera', 'mudanças esperam')} a internet para subir.${h ? ` Última cópia: ${h}.` : ''}` : ok ? `Tudo guardado. Última conferência: ${h}.` : 'Conferindo a cópia…';
 }
 const mine = () => Object.keys(own).map(k => BY.get(k)).filter(Boolean);
 
@@ -146,10 +162,10 @@ function albumBody() {
     out.innerHTML = a.length ? `<p class="hint">${all.length > 60 ? `Mostrando 60 de ${all.length.toLocaleString('pt-BR')}. Escreva também o nome da coleção para filtrar.` : plural(all.length, 'carta encontrada', 'cartas encontradas')}</p>${leaves(a)}` : `<div class="empty"><h2>Nenhuma carta com esse nome</h2><p>Confira a escrita ou tente só o começo do nome.</p></div>`;
     return;
   }
-  const inst = isIOS && !standalone ? `<div class="note"><b>Instale antes de guardar cartas</b>No Safari, toque em Compartilhar ${ic('share')} e depois em “Adicionar à Tela de Início”. A coleção do app instalado é separada da do Safari.</div>` : m.length && needCopy(m.length) ? `<div class="note"><b>Proteja a coleção</b>${bk.at ? `${plural(bk.chg, 'mudança', 'mudanças')} desde a última cópia.` : 'Ela só existe neste aparelho.'} Se o ícone do app for apagado, só uma cópia traz as cartas de volta.<div class="two"><button class="btn" data-act="export">${ic('share')}Salvar cópia</button><button class="btn soft" data-act="later">Amanhã</button></div></div>` : '';
+  const inst = isIOS && !standalone ? `<div class="note"><b>Instale antes de guardar cartas</b>No Safari, toque em Compartilhar ${ic('share')} e depois em “Adicionar à Tela de Início”. A coleção do app instalado é separada da do Safari.</div>` : cloud.code() ? (bk.kept ? '' : `<div class="note"><b>Guarde o código da família</b>É ele que traz as cartas de volta se o app for apagado.<div class="two"><button class="btn" data-act="showcode">Ver o código</button></div></div>`) : cloud.BASE && m.length && bk.later < Date.now() ? `<div class="note"><b>Não perca a coleção</b>Ligue a cópia automática: se o app for apagado, um código traz todas as cartas de volta.<div class="two"><button class="btn" data-act="cloudon">Ligar cópia automática</button><button class="btn soft" data-act="later">Amanhã</button></div></div>` : m.length && needCopy(m.length) ? `<div class="note"><b>Proteja a coleção</b>${bk.at ? `${plural(bk.chg, 'mudança', 'mudanças')} desde a última cópia.` : 'Ela só existe neste aparelho.'} Se o ícone do app for apagado, só uma cópia traz as cartas de volta.<div class="two"><button class="btn" data-act="export">${ic('share')}Salvar cópia</button><button class="btn soft" data-act="later">Amanhã</button></div></div>` : '';
   if (!m.length) {
     const fan = SETS.filter(s => s.pack && s.logo).slice(0, 3).map(s => [...s.cards].filter(c => c.g).sort((a, b) => b.t - a.t)[0]).filter(Boolean);
-    out.innerHTML = `${inst}<div class="empty"><div class="fan">${az('comeco', 8, 5, MIX)}${fan.map(c => pic(c)).join('')}</div><h2>Vamos começar?</h2><p>Aponte a câmera para uma carta. O app descobre qual é e diz se ela é rara.</p><button class="btn" data-tab="scan">${ic('scan')}Escanear primeira carta</button><p style="margin:22px auto 0">Já tinha uma coleção?<br><button class="link" data-act="import">Restaurar uma cópia</button></p></div>`;
+    out.innerHTML = `${inst}<div class="empty"><div class="fan">${az('comeco', 8, 5, MIX)}${fan.map(c => pic(c)).join('')}</div><h2>Vamos começar?</h2><p>Aponte a câmera para uma carta. O app descobre qual é e diz se ela é rara.</p><button class="btn" data-tab="scan">${ic('scan')}Escanear primeira carta</button><p style="margin:22px auto 0">Já tinha uma coleção?<br>${cloud.BASE && !cloud.code() ? '<button class="link" data-act="entercode">Usar o código da família</button><br>' : ''}<button class="link" data-act="import">Restaurar um arquivo</button></p></div>`;
     return;
   }
   const by = new Map(); m.forEach(c => by.set(c.s, (by.get(c.s) || 0) + 1));
@@ -266,18 +282,46 @@ function paintCard(p = PR[cur.c.id], done = !!PR[cur.c.id]) {
   const old = $('.stage', sheet), same = old?.dataset.id === c.id;
   sheet.innerHTML = h; const nw = $('.stage', sheet); nw.dataset.id = c.id; if (same) nw.replaceWith(old); sheet.scrollTop = y;
 }
-sheet.addEventListener('close', () => { const w = cur; cur = null; if (cam) resume(); else if (w) refresh(); });
+sheet.addEventListener('close', () => { const w = cur; cur = null; if (cam) resume(); else if (w || news || !mine().length || $('.note')) { news = false; refresh(); } });
 sheet.addEventListener('click', e => { if (e.target === sheet) sheet.close(); });
 function refresh() { const y = scrollY; render(); scrollTo(0, y); }
 
 function settings() {
   cur = null;
   sheet.innerHTML = `<div class="sh"><button class="close" data-act="close" aria-label="Fechar">${ic('x')}</button><h1>Ajustes</h1>
-  <h2>Cópia de segurança</h2><p>A coleção fica só neste aparelho, e apagar o ícone do app apaga as cartas. Salve a cópia em Arquivos, no iCloud Drive.</p><p class="hint">${lastCopy()}</p>
-  <div class="acts"><button class="btn wide" data-act="export">${ic('share')}Salvar cópia</button><button class="btn wide soft" data-act="import">Restaurar uma cópia</button><button class="btn wide danger" data-act="wipe">Apagar toda a coleção</button></div>
-  <h2>Sobre</h2><p>${plural(CARDS.length, 'carta', 'cartas')} no catálogo. As fotos da câmera são analisadas no aparelho e não são enviadas a ninguém. Dados, imagens e preços vêm do TCGdex; algumas imagens de energias e promocionais vêm do TCGplayer. Os dados e desenhos da Pokédex vêm do PokéAPI.</p>
+  ${!cloud.BASE ? '' : cloud.code() ? `<h2>Cópia automática</h2><p id="cloudst">${cloudLine()}</p><p class="code">${cloud.pretty()}</p><p class="hint">Este é o código da família. Use o mesmo código em outro aparelho para ver a mesma coleção. Quem tiver o código pode ver e mudar as cartas.</p><div class="acts"><button class="btn wide" data-act="sharecode">${ic('share')}Guardar o código</button><button class="btn wide soft" data-act="cloudoff">Desligar neste aparelho</button></div>`
+    : `<h2>Cópia automática</h2><p>Guarda a coleção na internet a cada carta. Se o app for apagado, um código traz tudo de volta. Vão só a lista de cartas, as quantidades e as datas.</p><div class="acts">${mine().length ? '<button class="btn wide" data-act="cloudon">Ligar cópia automática</button>' : ''}<button class="btn wide soft" data-act="entercode">Usar o código da família</button></div>`}
+  <h2>Cópia em arquivo</h2><p>${cloud.code() ? 'Uma cópia extra, para guardar em Arquivos, no iCloud Drive.' : 'A coleção fica só neste aparelho, e apagar o ícone do app apaga as cartas. Salve a cópia em Arquivos, no iCloud Drive.'}</p><p class="hint">${lastCopy()}</p>
+  <div class="acts"><button class="btn wide ${cloud.code() ? 'soft' : ''}" data-act="export">${ic('share')}Salvar cópia</button><button class="btn wide soft" data-act="import">Restaurar um arquivo</button><button class="btn wide danger" data-act="wipe">Apagar toda a coleção</button></div>
+  <h2>Sobre</h2><p>${plural(CARDS.length, 'carta', 'cartas')} no catálogo. As fotos da câmera são analisadas no aparelho e não são enviadas a ninguém.${cloud.BASE ? ' A cópia automática, se ligada, fica no Firebase, do Google.' : ''} Dados, imagens e preços vêm do TCGdex; algumas imagens de energias e promocionais vêm do TCGplayer. Os dados e desenhos da Pokédex vêm do PokéAPI.</p>
   <p class="hint">App de uso familiar, sem vínculo com Nintendo, Creatures, GAME FREAK ou The Pokémon Company.</p></div>`;
   if (!sheet.open) sheet.showModal();
+}
+function showCode() {
+  cur = null;
+  sheet.innerHTML = `<div class="sh"><button class="close" data-act="close" aria-label="Fechar">${ic('x')}</button><h1 style="padding-right:52px">Código da família</h1><p style="margin:10px 0">A cópia automática está ligada. Guarde este código fora do app, nas Notas ou numa conversa da família. Sem ele não dá para recuperar as cartas.</p><p class="code">${cloud.pretty()}</p><div class="acts"><button class="btn wide" data-act="sharecode">${ic('share')}Guardar o código</button><button class="btn wide soft" data-act="keptcode">Já guardei</button></div></div>`;
+  if (!sheet.open) sheet.showModal(); sheet.scrollTop = 0;
+}
+function enterCode(msg = '', val = '') {
+  cur = null;
+  sheet.innerHTML = `<form class="sh" id="fcode"><button type="button" class="close" data-act="close" aria-label="Fechar">${ic('x')}</button><h1 style="padding-right:52px">Usar o código da família</h1><p style="margin:10px 0 14px">Digite as 16 letras e números. ${mine().length ? 'As cartas deste aparelho se juntam às da coleção que já existe.' : 'As cartas voltam na hora.'}</p><input class="code" name="code" value="${esc(val)}" placeholder="XXXX-XXXX-XXXX-XXXX" aria-label="Código da família" aria-describedby="ecode" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="24" enterkeyhint="go"><p id="ecode" role="alert" class="err">${msg}</p><div class="acts"><button class="btn wide">Abrir coleção</button></div></form>`;
+  if (!sheet.open) sheet.showModal(); $('[name=code]', sheet).focus();
+}
+async function useCode(f) {
+  const val = f.elements.code.value, c = cloud.clean(val), b = $('.acts .btn', f);
+  if (!cloud.valid(c)) return enterCode(c.length === 16 ? 'Confira o código: ele nunca tem 0, 1, O nem I.' : `O código tem 16 letras e números. Você digitou ${c.length}.`, val);
+  b.disabled = true; b.textContent = 'Procurando…';
+  try { if (!await cloud.join(c)) return enterCode('Não achei uma coleção com esse código. Confira as letras.', val); } catch { return enterCode('Não consegui conectar. Confira a internet e tente de novo.', val); }
+  setBk({ kept: 1 }); news = false; sheet.close(); refresh(); toast(`Coleção aberta: ${plural(mine().length, 'carta diferente', 'cartas diferentes')}.`);
+}
+async function cloudOn(b) {
+  b.disabled = true; b.textContent = 'Ligando…';
+  if (await cloud.start()) { setBk({ kept: 0 }); showCode(); } else { toast('Não consegui conectar. Confira a internet e tente de novo.'); if (sheet.open) settings(); else refresh(); }
+}
+async function shareCode() {
+  const text = `Tirei!: o código da nossa coleção de cartas é ${cloud.pretty()}. Para recuperar as cartas, abra o app e toque em "Usar o código da família". ${location.origin + location.pathname}`;
+  try { if (navigator.share) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); toast('Código copiado.'); } } catch (e) { if (e.name !== 'AbortError') toast('Não consegui abrir. Copie o código à mão.'); return; }
+  setBk({ kept: 1 });
 }
 async function exportar() {
   const f = new File([JSON.stringify({ app: 'fichario', v: 1, own }, null, 1)], `tirei-${new Date().toISOString().slice(0, 10)}.json`, { type: 'application/json' });
@@ -291,7 +335,7 @@ async function restaurar(f) {
     const d = JSON.parse(await f.text()); if (d.app !== 'fichario' || typeof d.own !== 'object') throw 0;
     const ok = {}; for (const [k, o] of Object.entries(d.own)) if (BY.has(k)) { const v = {}; for (const x of Object.keys(VAR)) { const n = Math.floor(o.v?.[x]); if (n > 0) v[x] = Math.min(n, 9999); } if (Object.keys(v).length) ok[k] = { v, at: +o.at || Date.now() }; }
     if (mine().length && !confirm(`Trocar a coleção atual (${plural(mine().length, 'carta diferente', 'cartas diferentes')}) pela cópia (${Object.keys(ok).length})?`)) return;
-    localStorage.setItem(KEY, JSON.stringify(ok)); own = ok; setBk({ at: Date.now(), chg: 0, later: 0 }); sheet.close(); refresh(); toast('Coleção restaurada.');
+    const ids = new Set([...Object.keys(own), ...Object.keys(ok)]); localStorage.setItem(KEY, JSON.stringify(ok)); own = ok; cloud.touch(ids); setBk({ at: Date.now(), chg: 0, later: 0 }); sheet.close(); refresh(); toast('Coleção restaurada.');
   } catch { toast('Esse arquivo não é uma cópia do Tirei!'); }
 }
 
@@ -425,19 +469,26 @@ document.addEventListener('click', e => {
     case 'toset': { const s = cur.c.s; if (cam) camOff(); sheet.close(); return go('pack', s); }
     case 'settings': return settings();
     case 'export': return exportar();
+    case 'cloudon': return cloudOn(b);
+    case 'showcode': return showCode();
+    case 'keptcode': setBk({ kept: 1 }); return sheet.close();
+    case 'sharecode': return shareCode();
+    case 'entercode': return enterCode();
+    case 'cloudoff': if (confirm('Desligar a cópia automática neste aparelho? As cartas continuam aqui e na internet. Guarde o código para ligar de novo.')) { cloud.off(); settings(); } return;
     case 'later': setBk({ later: Date.now() + DAY }); return refresh();
     case 'import': return pickFile('.json,application/json', restaurar);
-    case 'wipe': if (mine().length && confirm('Apagar todas as cartas da coleção? Não dá para desfazer.')) { own = {}; localStorage.removeItem(KEY); setBk({ at: 0, chg: 0, later: 0 }); sheet.close(); refresh(); toast('Coleção apagada.'); } return;
+    case 'wipe': if (mine().length && confirm(cloud.code() ? 'Apagar todas as cartas deste aparelho, da cópia na internet e dos outros aparelhos com o mesmo código? Não dá para desfazer.' : 'Apagar todas as cartas da coleção? Não dá para desfazer.')) { const ids = Object.keys(own); own = {}; cloud.touch(ids); localStorage.removeItem(KEY); setBk({ at: 0, chg: 0, later: 0 }); sheet.close(); refresh(); toast('Coleção apagada.'); } return;
     case 'camoff': return camOff();
     case 'shot': return shot();
     case 'photo': return pickFile('image/*', fromPhoto);
   }
 });
+document.addEventListener('submit', e => { e.preventDefault(); if (e.target.id === 'fcode') useCode(e.target); });
 let qt; document.addEventListener('input', e => { const k = e.target.dataset?.q; if (!k) return; q[k] = e.target.value; clearTimeout(qt); qt = setTimeout(() => k === 'album' ? albumBody() : k === 'dex' ? dexBody() : packBody(), 160); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && cam && !sheet.open) camOff(); });
 document.addEventListener('error', e => { if (e.target.tagName === 'IMG') { if (e.target.matches('.logo')) e.target.remove(); else if (e.target.matches('.art')) e.target.outerHTML = plain(SETS.find(s => s.id === e.target.dataset.setId)); else e.target.style.visibility = 'hidden'; } }, true);
 
-try { await loadCatalog(); render(); } catch (e) { console.error(e); view.innerHTML = '<div class="empty" style="padding-top:30vh"><h2>O catálogo não carregou</h2><p>Confira a internet e abra o app de novo.</p></div>'; }
+try { await loadCatalog(); render(); cloud.init({ get: () => own, has: id => BY.has(id), apply: receive, changed: synced }); } catch (e) { console.error(e); view.innerHTML = '<div class="empty" style="padding-top:30vh"><h2>O catálogo não carregou</h2><p>Confira a internet e abra o app de novo.</p></div>'; }
 if ('serviceWorker' in navigator && location.hostname !== 'localhost') {
   // Versão nova publicada: recarrega sozinho, sem interromper um escaneamento.
   const had = navigator.serviceWorker.controller;
